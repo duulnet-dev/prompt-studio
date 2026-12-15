@@ -176,3 +176,22 @@ dialog::backdrop{background:rgba(20,18,16,.55)}
   .tabbar svg{width:22px;height:22px}
   .toast{bottom:90px}
 }
+
+/* v1.4: 원본 비율, 끌어다 놓기, 사진으로 뽑기 */
+.detail .big{aspect-ratio:auto;max-height:82vh;display:flex;align-items:center;justify-content:center;background:var(--line)}
+.detail .big img{width:auto;max-width:100%;height:auto;max-height:82vh;object-fit:contain}
+.detail .big .noimg{width:100%;aspect-ratio:4/5}
+#main.dropping{outline:3px dashed var(--acc);outline-offset:-6px}
+.tb.add.over,.dz.over{background:var(--accs);border-color:var(--acc);border-style:solid}
+.tb.ref{position:relative}.x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:15px;line-height:22px;padding:0;cursor:pointer}
+.lab{font-size:13px;font-weight:600;margin-bottom:6px}.lab small{font-weight:400;color:var(--mut)}
+.dz{border:2px dashed var(--line);border-radius:12px;min-height:110px;padding:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s}
+.dz:hover{border-color:var(--acc)}
+.dzin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;width:100%}
+.dzimg{position:relative;width:82px;height:82px;border-radius:8px;overflow:hidden;display:block}.dzimg img{width:100%;height:100%;object-fit:cover;display:block}
+.dzplus{width:82px;height:82px;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--mut)}
+.dzhint{color:var(--mut);font-size:13px;text-align:center;line-height:1.5}.dzhint b{display:block;font-size:34px}.dzhint small{display:block;font-size:11px;margin-top:4px}
+.big-dz{min-height:420px;padding:0;overflow:hidden}.big-dz img{max-width:100%;max-height:78vh;display:block}
+.spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;margin:6px 0}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (max-width:760px){.big-dz{min-height:260px}}

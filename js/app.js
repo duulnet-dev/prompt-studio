@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.3.1';
+  const APP_VERSION = '1.4.0';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -75,6 +75,26 @@
     r.readAsDataURL(file);
   }
 
+  const shrinkP = (f, max) => new Promise((ok) => shrink(f, max || 900, ok));
+  /* 끌어다 놓은 것에서 이미지 파일 찾기 (파일, 또는 다른 웹페이지에서 끈 이미지 주소) */
+  async function dropImage(dt) {
+    const f = [...(dt.files || [])].find((x) => x.type.startsWith('image/'));
+    if (f) return f;
+    const url = (dt.getData('text/uri-list') || '').split('\n').find((u) => /^https?:|^data:/.test(u)) || (/<img[^>]+src="([^"]+)"/.exec(dt.getData('text/html') || '') || [])[1];
+    if (!url) return null;
+    try { const b = await (await fetch(url)).blob(); if (b.type.startsWith('image/')) return b; } catch (_) {}
+    toast('그 사이트 이미지는 바로 못 가져와요. 내려받은 파일을 끌어다 놓아 주세요'); return null;
+  }
+  /* 끌어다 놓기 + 눌러서 파일 선택 영역 */
+  function dropZone(el, onFile) {
+    if (!el) return;
+    const inp = el.querySelector('input[type=file]');
+    if (inp) inp.onchange = (e) => { const f = e.target.files[0]; if (f) onFile(f); e.target.value = ''; };
+    el.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); el.classList.add('over'); });
+    el.addEventListener('dragleave', () => el.classList.remove('over'));
+    el.addEventListener('drop', async (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove('over'); const f = await dropImage(e.dataTransfer); if (f) onFile(f); });
+  }
+
   /* ---------- 사이드바·아래 탭 ---------- */
   function route() { const h = location.hash.replace(/^#\/?/, ''); const [a, ...rest] = h.split('/'); return { name: a || 'all', arg: decodeURIComponent(rest.join('/')) }; }
   function renderNav() {
@@ -88,6 +108,7 @@
       ${folders().length ? `<div class="sec">폴더</div>${folders().map((f) => item('#/folder/' + encodeURIComponent(f), esc(f), n.filter((p) => p.folder === f).length, r.name === 'folder' && r.arg === f)).join('')}` : ''}
       <div class="sec">도구</div>
       ${item('#/builder', '프롬프트 조립기', null, r.name === 'builder')}
+      ${item('#/extract', '사진으로 프롬프트 뽑기', null, r.name === 'extract')}
       ${item('#/settings', '설정·백업', null, r.name === 'settings')}
       <button class="sidebtn" data-act="new"><b>＋ 새 프롬프트</b>직접 쓰거나 결과 이미지를 붙여 저장해요</button>
       <button class="syncpill" data-act="sync"><span class="dot ${S.connected ? S.status : 'off'}"></span>${esc(S.label())}</button>
@@ -96,6 +117,7 @@
     $('#tabbar').innerHTML =
       tab('#/all', '갤러리', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>', ['all', 'p'].includes(r.name)) +
       tab('#/builder', '조립기', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/></svg>', r.name === 'builder') +
+      tab('#/extract', '사진 뽑기', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg>', r.name === 'extract') +
       tab('#/mine', '내 것', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>', ['mine', 'fav', 'folder'].includes(r.name)) +
       tab('#/settings', '설정', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>', r.name === 'settings');
   }
@@ -120,7 +142,7 @@
       <div class="top"><label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="분위기로 검색해 보세요 (예: 햇살, 데님, 필름, 카페)" value="${esc(q)}" aria-label="검색"></label>
         <button class="btn ${cmp.length ? 'on' : ''}" data-act="cmp">⇆ 비교하기 ${cmp.length}</button>
-        <button class="btn dark" data-act="new">＋ 새 프롬프트</button></div>
+        <a class="btn" href="#/extract">📷 사진으로 뽑기</a><button class="btn dark" data-act="new">＋ 새 프롬프트</button></div>
       ${r.name === 'mine' ? `<div class="chips mlinks"><a class="tab on" href="#/mine">내 프롬프트</a><a class="tab" href="#/fav">즐겨찾기</a>${folders().map((f) => `<a class="tab" href="#/folder/${encodeURIComponent(f)}">${esc(f)}</a>`).join('')}</div>` : ''}
       <div class="tabs" role="group" aria-label="카테고리">${cs.map((c) => `<button class="tab ${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}<i>${c === '전체' ? base.length : base.filter((p) => p.category === c).length}</i></button>`).join('')}</div>
       <div class="note">${esc(title)} · ${L.length}개 · 카드를 누르면 상세, ★로 즐겨찾기</div>
@@ -141,11 +163,17 @@
   /* 결과 이미지 넣기 (파일 선택, Ctrl+V 붙여 넣기 같이 써요) */
   function addResultImage(p, f) { shrink(f, 900, (url) => { p.images = [url].concat(p.images || []).slice(0, 8); touch(p); toast('결과 이미지를 추가했어요'); detail(p.id); }); }
   document.addEventListener('paste', (e) => {
+    if (route().name === 'extract' && !(dlg && dlg.open)) {
+      const it = [...((e.clipboardData || {}).items || [])].find((x) => x.type && x.type.startsWith('image/'));
+      if (it) { e.preventDefault(); shrinkP(it.getAsFile(), 1280).then((u) => { ex.img = u; ex.res = null; ex.err = ''; ex.step = 0; extractPage(); exRun(); }); }
+      return;
+    }
     if (route().name !== 'p' || (dlg && dlg.open)) return;
     const f = [...((e.clipboardData || {}).items || [])].find((it) => it.type && it.type.startsWith('image/'));
     const p = f && find(route().arg); if (!p) return;
     e.preventDefault(); addResultImage(p, f.getAsFile());
   });
+  const FACE_TXT = '첨부한 사진 속 인물과 같은 사람이 나오게 해 줘. 얼굴 생김새, 이목구비, 피부톤, 헤어는 사진과 똑같이 유지하고, 옷차림·포즈·장소·조명은 아래 프롬프트대로 그려 줘.';
   const REF_TXT = '첨부한 사진을 참고해서 만들어 줘. 인물의 얼굴 느낌, 헤어, 분위기, 조명, 색감, 구도를 사진과 최대한 비슷하게 살리고, 아래 프롬프트 내용대로 그려 줘.';
   const REV_TXT = '첨부한 사진을 그대로 다시 만들 수 있도록 아주 자세한 영어 이미지 생성 프롬프트를 써 줘. 인물(나이대, 얼굴 생김새, 헤어, 메이크업, 표정), 의상, 포즈, 장소와 배경, 조명의 방향과 색, 카메라 렌즈와 구도, 색감과 화풍을 모두 넣어서 한 문단으로 써 줘. 그 아래에 한국어 설명도 짧게 붙여 줘.';
   const GEM = 'https://gemini.google.com/app';
@@ -167,8 +195,12 @@
     <div class="detail"><div class="col">
       <div class="big">${thumb(p)}</div>
       <div class="thumbs">${imgs.map((src, i) => `<button class="tb ${i === 0 ? 'on' : ''}" data-main="${i}" aria-label="${i + 1}번째 결과를 대표로"><img src="${esc(src)}" alt=""></button>`).join('')}
-        <label class="tb add"><b>＋</b>결과 추가<small>Ctrl+V로 붙여 넣기도 돼요</small><input type="file" accept="image/*" id="upImg" hidden></label></div>
+        <label class="tb add" id="resZone"><b>＋</b>결과 추가<small>끌어다 놓기·Ctrl+V도 돼요</small><input type="file" accept="image/*" id="upImg" hidden></label></div>
       ${imgs.length ? '<p class="note">작은 사진을 누르면 대표 이미지가 바뀌어요.</p>' : ''}
+      <div class="box refbox" id="refZone"><h3>참고 사진 <small>얼굴·스타일을 따라 할 사진 (끌어다 놓기 가능)</small></h3>
+        <div class="thumbs">${(p.refs || []).map((src, i) => `<div class="tb ref"><img src="${esc(src)}" alt="참고 사진 ${i + 1}"><button class="x" data-delref="${i}" aria-label="참고 사진 빼기">×</button></div>`).join('')}
+        ${(p.refs || []).length < 3 ? '<label class="tb add"><b>＋</b>참고 사진<small>끌어다 놓거나 눌러서 선택</small><input type="file" accept="image/*" hidden></label>' : ''}</div>
+        ${(p.refs || []).length ? '<p class="note">"사진과 함께 쓰기"를 누르면 이 사진의 얼굴을 유지하라는 문장이 붙어요.</p>' : ''}</div>
       <div class="box"><h3>이 스타일은요</h3><div>${esc(p.desc || '설명이 없어요. "편집"에서 적어 보세요.')}</div></div>
       <div class="box"><h3>버전 기록 <small>프롬프트를 고칠 때마다 남아요</small></h3>
         ${(p.versions || []).length ? `<ol class="vers">${p.versions.slice().reverse().map((v, i) => `<li><span>v${p.versions.length - i} · ${fmtDate(v.at)}</span><button class="link" data-restore="${p.versions.length - 1 - i}">이 버전으로 되돌리기</button><code>${esc(plain(v.prompt).slice(0, 120))}…</code></li>`).join('')}</ol>` : '<p class="note" style="margin:0">아직 고친 기록이 없어요.</p>'}</div>
@@ -199,16 +231,23 @@
     $('[data-act=cp]').onclick = () => copy(plain(p.prompt, p.vals));
     const wb = $('[data-act=withimg]'); let step = 0;
     wb.onclick = () => {
-      if (step === 0 && (p.images || [])[0]) {
-        copyImg(p.images[0]).then(() => toast('① 사진을 복사했어요. Gemini에 Ctrl+V 하고 버튼을 한 번 더 누르세요'))
+      const src = (p.refs || [])[0] || (p.images || [])[0];
+      if (step === 0 && src) {
+        copyImg(src).then(() => toast('① 사진을 복사했어요. Gemini에 Ctrl+V 하고 버튼을 한 번 더 누르세요'))
           .catch(() => toast('사진 복사가 안 되는 브라우저예요. 사진을 Gemini로 끌어다 놓으세요'));
         window.open(GEM, 'pw-gemini'); step = 1; wb.textContent = '② 프롬프트 복사하기'; wb.classList.add('go'); return;
       }
-      copy(REF_TXT + '\n\n' + plain(p.prompt, p.vals)); step = 0; wb.textContent = '📎 사진과 함께 쓰기'; wb.classList.remove('go');
+      copy(((p.refs || []).length ? FACE_TXT : REF_TXT) + '\n\n' + plain(p.prompt, p.vals)); step = 0; wb.textContent = '📎 사진과 함께 쓰기'; wb.classList.remove('go');
     };
     $('[data-act=rev]').onclick = () => { copy(REV_TXT); window.open(GEM, 'pw-gemini'); };
     $('[data-act=rs]').onclick = () => { p.vals = {}; touch(p); detail(id); };
-    $('#upImg').onchange = (e) => { const f = e.target.files[0]; if (f) addResultImage(p, f); };
+    dropZone($('#resZone'), (f) => addResultImage(p, f));
+    dropZone($('#refZone'), (f) => shrink(f, 900, (u) => { p.refs = (p.refs || []).concat(u).slice(0, 3); touch(p); toast('참고 사진을 넣었어요'); detail(p.id); }));
+    $$('[data-delref]').forEach((b) => b.onclick = () => { p.refs.splice(+b.dataset.delref, 1); touch(p); detail(p.id); });
+    const mainEl = $('#main');
+    mainEl.ondragover = (e) => { if (route().name === 'p') { e.preventDefault(); mainEl.classList.add('dropping'); } };
+    mainEl.ondragleave = (e) => { if (e.target === mainEl) mainEl.classList.remove('dropping'); };
+    mainEl.ondrop = async (e) => { if (route().name !== 'p') return; e.preventDefault(); mainEl.classList.remove('dropping'); const f = await dropImage(e.dataTransfer); if (f) addResultImage(p, f); };
     $$('[data-main]').forEach((b) => b.onclick = () => { const i = +b.dataset.main; const im = p.images.splice(i, 1)[0]; p.images.unshift(im); touch(p); detail(id); });
     $$('[data-restore]').forEach((b) => b.onclick = () => { const v = p.versions[+b.dataset.restore]; p.versions.push({ at: now(), prompt: p.prompt }); p.prompt = v.prompt; touch(p); toast('그 버전으로 되돌렸어요'); detail(id); });
     window.scrollTo(0, 0);
@@ -231,19 +270,84 @@
       <label>프롬프트<textarea class="inp" name="prompt" required placeholder="바꿔 쓸 부분은 [[주제]] 또는 [[의상:beige knit]](기본값 포함)처럼 적으면 입력칸이 생겨요">${esc(p.prompt)}</textarea></label>
       <label>설명 (선택)<input class="inp" name="desc" value="${esc(p.desc)}"></label>
       <label>태그 (쉼표로 구분)<input class="inp" name="tags" value="${esc((p.tags || []).join(', '))}" placeholder="미니멀, 베이지"></label>
-      ${isNew ? '<label class="file">결과 이미지 (선택)<input type="file" name="img" accept="image/*"></label>' : ''}
+      <div class="two">
+        <div><div class="lab">참고 사진 <small>얼굴·스타일을 따라 할 사진</small></div><div class="dz" id="dzRef"><input type="file" accept="image/*" hidden><div class="dzin"></div></div></div>
+        ${isNew ? '<div><div class="lab">결과 이미지 <small>만든 그림 (선택)</small></div><div class="dz" id="dzRes"><input type="file" accept="image/*" hidden><div class="dzin"></div></div></div>' : ''}</div>
+      <div class="acts"><button type="button" class="btn" id="aiFill">✨ 참고 사진으로 프롬프트 채우기</button></div>
+      <p class="note" id="aiMsg">사진을 끌어다 놓거나 칸을 눌러 고르세요. ${GAI.hasKey() ? '✨ 버튼을 누르면 Gemini가 사진을 보고 프롬프트를 채워요.' : '✨ 자동 채우기는 설정에서 Gemini API 키를 넣으면 쓸 수 있어요.'}</p>
       <button class="btn go">저장</button></form>`);
+    let refs = (p.refs || []).slice(), resImg = '';
+    const paintDz = () => {
+      $('#dzRef .dzin').innerHTML = refs.length ? refs.map((u, i) => `<span class="dzimg"><img src="${esc(u)}" alt=""><button type="button" class="x" data-rmref="${i}" aria-label="빼기">×</button></span>`).join('') + (refs.length < 3 ? '<span class="dzplus">＋</span>' : '') : '<span class="dzhint">여기로 끌어다 놓기<br>또는 눌러서 선택</span>';
+      if ($('#dzRes')) $('#dzRes .dzin').innerHTML = resImg ? `<span class="dzimg"><img src="${esc(resImg)}" alt=""><button type="button" class="x" data-rmres="1" aria-label="빼기">×</button></span>` : '<span class="dzhint">여기로 끌어다 놓기<br>또는 눌러서 선택</span>';
+      $$('[data-rmref]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); refs.splice(+b.dataset.rmref, 1); paintDz(); });
+      $$('[data-rmres]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); resImg = ''; paintDz(); });
+    };
+    $$('#fEd .dz').forEach((z) => z.addEventListener('click', (e) => { if (!e.target.closest('.x') && e.target.tagName !== 'INPUT') z.querySelector('input').click(); }));
+    dropZone($('#dzRef'), async (f) => { refs = refs.concat(await shrinkP(f)).slice(0, 3); paintDz(); });
+    dropZone($('#dzRes'), async (f) => { resImg = await shrinkP(f); paintDz(); });
+    paintDz();
+    $('#aiFill').onclick = async () => {
+      const src = refs[0] || resImg; const msg = $('#aiMsg'), fm = $('#fEd');
+      if (!src) { msg.textContent = '먼저 참고 사진을 넣어 주세요.'; return; }
+      if (!GAI.hasKey()) { msg.innerHTML = 'Gemini API 키가 필요해요. <a href="#/settings">설정</a>에서 넣어 주세요.'; return; }
+      msg.textContent = 'Gemini가 사진을 보고 있어요… (10초쯤 걸려요)'; $('#aiFill').disabled = true;
+      try {
+        const o = await GAI.extract(src, cats());
+        fm.prompt.value = o.prompt; if (!fm.title.value.trim()) fm.title.value = o.title;
+        if (!fm.desc.value.trim()) fm.desc.value = o.desc; if (!fm.tags.value.trim()) fm.tags.value = o.tags.join(', ');
+        if (o.category && cats().includes(o.category) && isNew) fm.category.value = o.category;
+        msg.textContent = '채웠어요. 한국어 뜻: ' + o.ko;
+      } catch (err) { msg.textContent = err.message; }
+      $('#aiFill').disabled = false;
+    };
     $('#fEd').onsubmit = (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
       const v = { title: fd.get('title').trim(), category: fd.get('category').trim() || CATS[0], folder: fd.get('folder').trim(), model: fd.get('model'), prompt: fd.get('prompt'), desc: fd.get('desc').trim(), tags: String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean) };
+      v.refs = refs;
       if (isNew) {
-        const f = fd.get('img'); const go = (img) => { const n = addPrompt(Object.assign(v, { images: img ? [img] : [] })); closeModal(); toast('저장했어요'); location.hash = '#/p/' + n.id; };
-        if (f && f.size) shrink(f, 900, go); else go('');
+        const n = addPrompt(Object.assign(v, { images: resImg ? [resImg] : [] })); closeModal(); toast('저장했어요'); location.hash = '#/p/' + n.id;
       } else {
         if (v.prompt !== p.prompt) { p.versions = (p.versions || []).concat({ at: now(), prompt: p.prompt }).slice(-20); }
         Object.assign(p, v); touch(p); closeModal(); toast('고쳤어요'); render();
       }
     };
+  }
+
+  /* ---------- 사진으로 프롬프트 뽑기 ---------- */
+  const ex = { img: '', res: null, busy: false, err: '', step: 0 };
+  async function exRun() {
+    if (!ex.img || !GAI.hasKey()) return;
+    ex.busy = true; ex.err = ''; ex.res = null; if (route().name === 'extract') extractPage();
+    try { ex.res = await GAI.extract(ex.img, cats()); } catch (err) { ex.err = err.message; }
+    ex.busy = false; if (route().name === 'extract') extractPage();
+  }
+  function extractPage() {
+    const k = GAI.hasKey(), r = ex.res;
+    $('#main').innerHTML = `<h1 class="bt">사진으로 프롬프트 뽑기</h1>
+    <div class="detail exwrap"><div class="col">
+      <div class="dz big-dz" id="exZone"><input type="file" accept="image/*" hidden>
+        ${ex.img ? `<img src="${esc(ex.img)}" alt="고른 사진">` : '<span class="dzhint"><b>📷</b>따라 하고 싶은 사진을<br>여기로 끌어다 놓거나 눌러서 고르세요<small>Ctrl+V로 붙여 넣기도 돼요</small></span>'}</div>
+      ${ex.img ? '<div class="acts"><button class="btn" data-act="exclear">다른 사진</button></div>' : ''}
+    </div><div class="col">
+      ${!k ? `<div class="box"><h3>자동으로 뽑으려면</h3><p>설정에서 <b>Gemini API 키</b>를 한 번 넣으면, 사진을 놓자마자 이 화면에서 바로 프롬프트가 나와요.</p>
+          <div class="acts"><a class="btn go" href="#/settings">설정에서 키 넣기</a></div>
+          <p class="note">키 없이 쓰기: 아래 버튼을 누르면 사진이 복사되고 Gemini가 열려요. Gemini에 Ctrl+V로 사진을 붙이고, 버튼을 한 번 더 눌러 문장을 붙여 넣으세요.</p>
+          <div class="acts"><button class="btn ${ex.step ? 'go' : ''}" data-act="exmanual" ${ex.img ? '' : 'disabled'}>${ex.step ? '② 문장 복사하기' : '① 사진 복사하고 Gemini 열기'}</button></div></div>` : ''}
+      ${ex.busy ? '<div class="box"><h3>Gemini가 사진을 보고 있어요…</h3><p class="note">10초쯤 걸려요.</p><div class="spin"></div></div>' : ''}
+      ${ex.err ? `<div class="box"><p class="err">${esc(ex.err)}</p><div class="acts"><button class="btn" data-act="exagain">다시 해 보기</button></div></div>` : ''}
+      ${r ? `<div class="box dh"><div class="note">${esc(r.category || '')}</div><h1>${esc(r.title)}</h1>${r.en ? `<div class="en">${esc(r.en)}</div>` : ''}
+          <div class="tags">${r.tags.map((t) => `<span>#${esc(t)}</span>`).join('')}</div></div>
+        <div class="box"><h3>뽑은 프롬프트 <small>주황색은 바꿔 쓸 수 있는 칸이에요</small></h3><div class="out">${hi(r.prompt, {})}</div>
+          <details class="kowrap" open><summary>한국어 뜻</summary><div class="ko">${esc(r.ko)}</div></details>
+          <p class="note">${esc(r.desc)}</p>
+          <div class="acts"><button class="btn go" data-act="excopy">프롬프트 복사</button><button class="btn" data-act="exsave">내 프롬프트로 저장</button><button class="btn" data-act="exagain">다시 뽑기</button></div>
+          ${aiLinks()}</div>` : ''}
+      ${k && !ex.img && !ex.busy ? '<div class="box"><p>사진을 놓으면 Gemini가 바로 읽고 프롬프트를 써 줘요. 인물 사진이면 얼굴·헤어·의상·조명·렌즈까지, 풍경·제품도 그대로 다시 만들 수 있게 적어 줘요.</p></div>' : ''}
+    </div></div>`;
+    const z = $('#exZone');
+    z.addEventListener('click', (e) => { if (e.target.tagName !== 'INPUT') z.querySelector('input').click(); });
+    dropZone(z, async (f) => { ex.img = await shrinkP(f, 1280); ex.res = null; ex.err = ''; ex.step = 0; extractPage(); exRun(); });
   }
 
   /* ---------- 조립기 ---------- */
@@ -376,6 +480,17 @@
             <li>승인된 자바스크립트 원본에 이 앱 주소(예: https://duulnet-dev.github.io)를 넣고 만들기.</li>
             <li>나온 클라이언트 ID를 위 칸에 붙여 넣고 "드라이브 연결"을 눌러요.</li></ol></details>`}
         ${S.lastError ? `<p class="err">${esc(S.lastError)}</p>` : ''}</section>
+      <section class="box"><h3>Gemini API 키 <small>${GAI.hasKey() ? '넣어 둠' : '없음'}</small></h3>
+        <p>넣어 두면 "사진으로 프롬프트 뽑기"와 새 프롬프트의 ✨ 자동 채우기가 앱 안에서 바로 돼요. 키는 <b>이 기기에만</b> 저장되고 드라이브로는 올라가지 않아요.</p>
+        <label>API 키<input class="inp" id="gk" type="password" autocomplete="off" value="${esc(GAI.key())}" placeholder="AIza…"></label>
+        <label>모델 <small>(보통 그대로 두세요)</small><input class="inp" id="gm" value="${esc(GAI.model())}" placeholder="${GAI.DEF}"></label>
+        <div class="acts"><button class="btn go" data-act="gksave">저장하고 확인</button>${GAI.hasKey() ? '<button class="btn" data-act="gkdel">키 지우기</button>' : ''}</div>
+        <p class="note" id="gkMsg"></p>
+        <details class="help"><summary>API 키 받는 법 (1분)</summary><ol>
+          <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> 에 구글 계정으로 들어가요.</li>
+          <li>"API 키 만들기(Create API key)"를 누르고 프로젝트를 골라요. 기록장에 쓴 프로젝트를 골라도 돼요.</li>
+          <li>나온 키(AIza로 시작)를 복사해서 위 칸에 붙여 넣고 "저장하고 확인"을 눌러요.</li></ol>
+          <p class="note">무료 사용량 안에서는 요금이 나오지 않아요. 결제를 연결한 프로젝트라면 쓴 만큼 요금이 나올 수 있어요(사진 한 장에 몇 원 수준).</p></details></section>
       <section class="box"><h3>백업 파일</h3><p>모든 프롬프트와 결과 이미지를 파일 하나로 내려받거나, 그 파일을 다시 불러와요. 드라이브 없이도 옮길 수 있어요.</p>
         <div class="acts"><button class="btn go" data-act="exp">백업 내려받기</button><label class="btn">백업 불러오기<input type="file" id="impJson" accept=".json,application/json" hidden></label></div></section>
       <section class="box"><h3>엑셀·CSV 불러오기</h3><p>첫 줄에 <b>제목, 카테고리, 프롬프트, 설명, 태그, 폴더</b> 열이 있는 파일을 올려 주세요. "프롬프트"나 "prompt"가 들어간 열은 찾아요.</p>
@@ -425,6 +540,20 @@
     else if (d.del) { const p = find(d.del); if (p && confirm(`"${p.title}"을(를) 지울까요?`)) { removePrompt(p.id); cmp = cmp.filter((c) => c !== p.id); toast('지웠어요'); location.hash = '#/all'; } }
     else if (d.theme) { S.state.prefs.theme = d.theme; S.save(); applyTheme(); settings(); }
     else if (d.act === 'new') editor(null);
+    else if (d.act === 'gksave') { GAI.setKey($('#gk').value); GAI.setModel($('#gm').value === GAI.DEF ? '' : $('#gm').value); const m = $('#gkMsg'); if (!GAI.hasKey()) { m.textContent = '키를 지웠어요.'; return; } m.textContent = '확인하는 중…'; GAI.test().then(() => { m.textContent = '✓ 연결됐어요. 이제 사진으로 프롬프트를 뽑을 수 있어요.'; }).catch((err) => { m.textContent = err.message; }); }
+    else if (d.act === 'gkdel') { GAI.setKey(''); settings(); toast('키를 지웠어요'); }
+    else if (d.act === 'exclear') { ex.img = ''; ex.res = null; ex.err = ''; ex.step = 0; extractPage(); }
+    else if (d.act === 'exagain') exRun();
+    else if (d.act === 'excopy' && ex.res) copy(plain(ex.res.prompt, {}));
+    else if (d.act === 'exmanual' && ex.img) {
+      if (!ex.step) { copyImg(ex.img).then(() => toast('① 사진을 복사했어요. Gemini에 Ctrl+V 하세요')).catch(() => toast('사진 복사가 안 돼요. 사진을 Gemini로 끌어다 놓으세요')); window.open(GEM, 'pw-gemini'); ex.step = 1; }
+      else { copy(REV_TXT); ex.step = 0; }
+      extractPage();
+    }
+    else if (d.act === 'exsave' && ex.res) {
+      const r = ex.res, n = addPrompt({ title: r.title, en: r.en, category: cats().includes(r.category) ? r.category : '내 사진', prompt: r.prompt, desc: r.desc, tags: r.tags, images: [ex.img], refs: [ex.img] });
+      toast('내 프롬프트로 저장했어요'); ex.img = ''; ex.res = null; location.hash = '#/p/' + n.id;
+    }
     else if (d.act === 'cmp') showCmp();
     else if (d.act === 'back') history.length > 1 ? history.back() : (location.hash = '#/all');
     else if (d.act === 'sync') { if (!S.connected) { location.hash = '#/settings'; return; } try { await S.syncNow(true); toast('드라이브와 맞췄어요'); } catch (err) { toast(err.message); } }
@@ -441,8 +570,20 @@
     if (r.name === 'p') detail(r.arg);
     else if (r.name === 'builder') builder();
     else if (r.name === 'settings') settings();
+    else if (r.name === 'extract') extractPage();
     else gallery(r);
   }
+  /* 갤러리 화면에 사진을 끌어다 놓으면 "사진으로 프롬프트 뽑기"로 가요 */
+  const DROPV = ['all', 'mine', 'fav', 'folder', 'extract'];
+  document.addEventListener('dragover', (e) => { if (DROPV.includes(route().name) || (dlg && dlg.open)) e.preventDefault(); });
+  document.addEventListener('drop', async (e) => {
+    if (dlg && dlg.open) { e.preventDefault(); return; }
+    if (!DROPV.includes(route().name)) return;
+    e.preventDefault(); const f = await dropImage(e.dataTransfer); if (!f) return;
+    ex.img = await shrinkP(f, 1280); ex.res = null; ex.err = ''; ex.step = 0;
+    if (route().name === 'extract') extractPage(); else location.hash = '#/extract';
+    exRun();
+  });
   S.onChange((kind) => { if (kind === 'status') renderNav(); if (kind === 'data') { B.setCustom(myOpts()); render(); } if (kind === 'quota') toast('기기 저장 공간이 부족해요. 결과 이미지를 줄이거나 백업 후 정리해 주세요.'); });
   window.addEventListener('hashchange', () => { render(); });
   applyTheme(); render();
