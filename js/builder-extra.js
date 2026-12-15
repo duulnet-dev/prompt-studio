@@ -147,8 +147,32 @@
       ['모자', 'wearing a tiny hat'], ['꽃 화관', 'wearing a flower crown'], ['안경', 'wearing tiny round glasses'], ['산타 옷', 'wearing a little Santa outfit'],
     ] });
 
+  // 4-1) 비주얼, 메이크업 (v1.2)
+  V.splice(V.findIndex((g) => g.k === 'look') + 1, 0, { k: 'visual', ko: '비주얼', sec: '인물', multi: false, show: 6, opts: [
+    ['자연스러운 일반인', 'natural everyday-looking', '꾸미지 않은 평범한 실제 사람 느낌'],
+    ['매력적인', 'attractive', '호감 가는 예쁜/잘생긴 얼굴'],
+    ['연예인급 미모', 'strikingly beautiful, celebrity-level', '연예인처럼 눈에 띄는 외모'],
+    ['모델급', 'stunning model-like', '화보 모델 같은 이목구비와 분위기'],
+    ['청순 미모', 'fresh-faced and delicately beautiful', '맑고 깨끗한 청순한 얼굴'],
+    ['개성 있는', 'distinctive and characterful', '특징이 뚜렷한 개성 있는 얼굴'],
+  ] });
+  V.splice(V.findIndex((g) => g.k === 'face') + 1, 0, { k: 'makeup', ko: '메이크업', sec: '인물', multi: false, show: 8, opts: [
+    ['노메이크업', 'wearing no makeup with bare natural skin', '화장기 없는 맨얼굴'],
+    ['내추럴', 'with soft natural makeup', '티 안 나는 자연스러운 화장'],
+    ['화보 메이크업', 'with flawless editorial makeup', '잡지 화보처럼 완성도 높은 화장'],
+    ['글로우 피부', 'with dewy glowing skin', '촉촉하게 빛나는 물광 피부'],
+    ['코랄 메이크업', 'with fresh coral-toned makeup', '화사한 코랄 톤'],
+    ['스모키', 'with smoky eye makeup', '눈매를 어둡게 강조'],
+    ['레드 립', 'with a classic red lip', '선명한 빨간 립'],
+    ['아이돌 메이크업', 'with K-pop idol stage makeup and subtle glitter eyes', '무대용 반짝이는 아이돌 화장'],
+  ] });
+  S.PERSON.push('visual', 'makeup');
   S.PERSON.push('concept');
   S.ANIMAL = ['species', 'fur', 'apose', 'acc'];
+  S.PRESETS['화보 미녀'] = { subj: 'person', style: '패션 화보', gender: '여성', age: '20대 후반', look: '한국인', visual: '연예인급 미모', body: '모델 체형', concept: '배우 화보',
+    hair: '긴 웨이브', face: '자연스러운 미소', makeup: '화보 메이크업', wear: '페미닌', pose: '머리 넘기기', place: '호텔 로비', shot: '미디엄샷', angle: '눈높이', frame: '중앙 대칭',
+    lens: '85mm 인물', light: '소프트박스 스튜디오', color: '베이지 모노톤', mood: ['고급스러운', '우아한'], real: ['선명한 디테일'], avoid: ['CGI 느낌', '어색한 손'], ratio: '4:5 인스타 피드',
+    outfit: '아이보리 실크 블라우스와 블랙 와이드 슬랙스' };
   S.PRESETS['반려동물'] = { subj: 'animal', style: '사실적인 사진', species: '말티즈', fur: '흰색', apose: '고개 갸웃', acc: '리본', place: '아파트 실내',
     shot: '바스트샷', angle: '눈높이', lens: '85mm 인물', light: '창가 자연광', color: '파스텔', mood: ['따뜻하고 편안한'], real: ['털 질감'], ratio: '4:5 인스타 피드' };
 

@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -118,6 +118,16 @@
   }
 
   /* ---------- 상세 ---------- */
+  const AI = [['ChatGPT', 'https://chatgpt.com/'], ['Gemini', 'https://gemini.google.com/app'], ['Midjourney', 'https://www.midjourney.com/imagine'], ['Higgsfield', 'https://higgsfield.ai/'], ['Magnific', 'https://magnific.ai/']];
+  const aiLinks = () => `<div class="ailinks"><span>바로 열기</span>${AI.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>`;
+  /* 결과 이미지 넣기 (파일 선택, Ctrl+V 붙여 넣기 같이 써요) */
+  function addResultImage(p, f) { shrink(f, 900, (url) => { p.images = [url].concat(p.images || []).slice(0, 8); touch(p); toast('결과 이미지를 추가했어요'); detail(p.id); }); }
+  document.addEventListener('paste', (e) => {
+    if (route().name !== 'p' || (dlg && dlg.open)) return;
+    const f = [...((e.clipboardData || {}).items || [])].find((it) => it.type && it.type.startsWith('image/'));
+    const p = f && find(route().arg); if (!p) return;
+    e.preventDefault(); addResultImage(p, f.getAsFile());
+  });
   function detail(id) {
     const p = find(id); if (!p) { location.hash = '#/all'; return; }
     p.vals = p.vals || {};
@@ -127,7 +137,7 @@
     <div class="detail"><div class="col">
       <div class="big">${thumb(p)}</div>
       <div class="thumbs">${imgs.map((src, i) => `<button class="tb ${i === 0 ? 'on' : ''}" data-main="${i}" aria-label="${i + 1}번째 결과를 대표로"><img src="${esc(src)}" alt=""></button>`).join('')}
-        <label class="tb add">＋ 결과 추가<input type="file" accept="image/*" id="upImg" hidden></label></div>
+        <label class="tb add"><b>＋</b>결과 추가<small>Ctrl+V로 붙여 넣기도 돼요</small><input type="file" accept="image/*" id="upImg" hidden></label></div>
       ${imgs.length ? '<p class="note">작은 사진을 누르면 대표 이미지가 바뀌어요.</p>' : ''}
       <div class="box"><h3>이 스타일은요</h3><div>${esc(p.desc || '설명이 없어요. "편집"에서 적어 보세요.')}</div></div>
       <div class="box"><h3>버전 기록 <small>프롬프트를 고칠 때마다 남아요</small></h3>
@@ -145,7 +155,8 @@
         ${sl.length ? `<div class="slots">${sl.map((s) => `<label for="s_${esc(s.k)}">${esc(s.k)}</label><input class="inp ${p.vals[s.k] ? 'hot' : ''}" id="s_${esc(s.k)}" data-slot="${esc(s.k)}" placeholder="${esc(s.v)}" value="${esc(p.vals[s.k] || '')}">`).join('')}</div>
           <p class="note">나노바나나(Gemini)는 한국어도 알아들어요. 미드저니는 영어로 적어 주세요.</p>` : ''}
         <div class="acts"><button class="btn go" data-act="cp">프롬프트 복사</button><button class="btn" data-act="rs">기본값으로 되돌리기</button></div>
-        <p class="note">${esc((B.MODELS.find((m) => m.k === p.model) || B.MODELS[0]).note)} <a href="https://gemini.google.com/" target="_blank" rel="noopener">Gemini 열기</a></p></div>
+        ${aiLinks()}
+        <p class="note">${esc((B.MODELS.find((m) => m.k === p.model) || B.MODELS[0]).note)}</p></div>
       ${sim.length ? `<div class="box"><h3>비슷한 스타일</h3><div class="sim">${sim.map((y) => `<a href="#/p/${encodeURIComponent(y.id)}">${thumb(y)}<span>${esc(y.title)}</span></a>`).join('')}</div></div>` : ''}
     </div></div>`;
     let t = null;
@@ -155,7 +166,7 @@
     });
     $('[data-act=cp]').onclick = () => copy(plain(p.prompt, p.vals));
     $('[data-act=rs]').onclick = () => { p.vals = {}; touch(p); detail(id); };
-    $('#upImg').onchange = (e) => { const f = e.target.files[0]; if (!f) return; shrink(f, 900, (url) => { p.images = [url].concat(p.images || []).slice(0, 8); if (!(touch(p), true)) return; toast('결과 이미지를 추가했어요'); detail(id); }); };
+    $('#upImg').onchange = (e) => { const f = e.target.files[0]; if (f) addResultImage(p, f); };
     $$('[data-main]').forEach((b) => b.onclick = () => { const i = +b.dataset.main; const im = p.images.splice(i, 1)[0]; p.images.unshift(im); touch(p); detail(id); });
     $$('[data-restore]').forEach((b) => b.onclick = () => { const v = p.versions[+b.dataset.restore]; p.versions.push({ at: now(), prompt: p.prompt }); p.prompt = v.prompt; touch(p); toast('그 버전으로 되돌렸어요'); detail(id); });
     window.scrollTo(0, 0);
@@ -230,6 +241,7 @@
         <div class="out" id="bOut"></div><p class="note" id="bLen"></p>
         <details class="kowrap" ${matchMedia('(max-width:760px)').matches ? '' : 'open'}><summary>한글 번역 <small>뜻 확인용, 복사되는 건 위 영어 프롬프트예요</small></summary><div class="ko" id="bKo"></div></details>
         <div class="acts"><button class="btn go" data-act="bcp">복사하기</button><button class="btn" data-act="ball">전체 무작위</button></div>
+        ${aiLinks()}
         <div class="acts"><button class="btn" data-act="bsave">내 프롬프트로 저장</button><button class="btn" data-act="breset">프리셋으로 되돌리기</button></div>
         <p class="note">${esc((B.MODELS.find((m) => m.k === BS.model) || B.MODELS[0]).note)} 주황색은 직접 입력한 부분이에요.</p></aside></div>`;
     const out = () => { $('#bOut').innerHTML = B.assemble(BS, true, esc); $('#bKo').innerHTML = B.assembleKo(BS, true, esc); const t = B.assemble(BS, false); $('#bLen').textContent = `${t.split(/\s+/).length}단어 · ${t.length}자`; };

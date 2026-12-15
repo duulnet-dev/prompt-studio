@@ -56,7 +56,7 @@
       if (val(B, 'apose')) subj += ', ' + val(B, 'apose');
     }
     else {
-      subj = ['a', val(B, 'look'), gender || 'person'].filter(Boolean).join(' ');
+      subj = ['a', val(B, 'visual'), val(B, 'look'), gender || 'person'].filter(Boolean).join(' ');
       const age = val(B, 'age'); if (age) subj += ' ' + age.replace('{p}', pro);
       if (val(B, 'body')) subj += ' ' + val(B, 'body');
       if (val(B, 'concept')) subj += ', ' + val(B, 'concept');
@@ -65,6 +65,7 @@
       if (B.outfit) subj += `, wearing ${m(B.outfit)}${ws ? ' in a ' + ws + ' style' : ''}`; else if (ws) subj += `, wearing a ${ws} outfit`;
       if (val(B, 'pose')) subj += ', ' + val(B, 'pose');
       if (val(B, 'face')) subj += (val(B, 'face').startsWith('a ') ? ' with ' : ', ') + val(B, 'face');
+      if (val(B, 'makeup')) subj += ', ' + val(B, 'makeup');
     }
     const place = val(B, 'place') ? (B.subj === 'product' ? `, set in ${val(B, 'place')}` : `, in ${val(B, 'place')}`) : '';
     const time = val(B, 'time') ? ' ' + val(B, 'time') : '';
@@ -113,7 +114,7 @@
     else if (B.subj === 'animal') subj = j([j([L(B, 'fur') && L(B, 'fur') + ' 털의', L(B, 'species') || '반려동물'], ' '), L(B, 'acc') && L(B, 'acc') + ' 착용', L(B, 'apose')]);
     else {
       const wear = B.outfit ? `${m(B.outfit)}${L(B, 'wear') ? '(' + L(B, 'wear') + ' 스타일)' : ''} 차림` : L(B, 'wear') && L(B, 'wear') + ' 스타일 옷차림';
-      subj = j([j([L(B, 'look'), L(B, 'gender') || '인물'], ' '), L(B, 'age'), L(B, 'body') && L(B, 'body') + ' 체형', L(B, 'concept') && L(B, 'concept') + ' 느낌', L(B, 'hair') && L(B, 'hair') + ' 머리', wear, L(B, 'pose'), L(B, 'face')]);
+      subj = j([j([L(B, 'visual'), L(B, 'look'), L(B, 'gender') || '인물'], ' '), L(B, 'age'), L(B, 'body') && (/체형$|사이즈$|큰$|롱다리$/.test(L(B, 'body')) ? L(B, 'body') : L(B, 'body') + ' 체형'), L(B, 'concept') && L(B, 'concept') + ' 느낌', L(B, 'hair') && L(B, 'hair') + ' 머리', wear, L(B, 'pose'), L(B, 'face'), L(B, 'makeup')]);
     }
     const out = [`${L(B, 'style') || '사진'}: ${subj}.`];
     const place = j([L(B, 'place'), L(B, 'time')]); if (place) out.push(`장소: ${place}.`);

@@ -1,5 +1,5 @@
 /* 오프라인에서도 열리도록 앱 파일을 저장해 둬요. 앱 파일을 고치면 VERSION을 올리세요. */
-const VERSION = 'pw-claude-v1.1.0';
+const VERSION = 'pw-claude-v1.2.0';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/data.js', 'js/builder-extra.js', 'js/storage.js', 'js/builder.js', 'js/app.js', 'img/CN-01.jpg','img/CN-02.jpg','img/IG-01.jpg','img/IG-02.jpg','img/IG-03.jpg','img/IG-04.jpg','img/IG-05.jpg','img/IG-06.jpg','img/LS-01.jpg','img/LS-02.jpg','img/LT-01.jpg','img/LT-02.jpg','img/PD-01.jpg','img/PD-02.jpg','img/PD-03.jpg','img/PF-01.jpg','img/PF-02.jpg','img/PF-03.jpg','img/SH-01.jpg','img/SH-02.jpg','img/SH-03.jpg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
