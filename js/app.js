@@ -1,0 +1,347 @@
+/* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
+(function () {
+  const APP_VERSION = '1.0.1';
+  const { CATS, DATA } = window.SEED;
+  const S = window.Storage2, B = window.Builder;
+  const SEED_AT = '2026-12-15T00:00:00.000Z';
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const now = () => new Date().toISOString();
+  const SLOT = /\[\[([^:\]]+):([^\]]*)\]\]/g;
+  const plain = (p, v) => String(p || '').replace(SLOT, (m, k, d) => (v && v[k]) || d);
+  const hi = (p, v) => esc(p).replace(SLOT, (m, k, d) => `<mark>${v && v[k] ? esc(v[k]) : d}</mark>`);
+  const slots = (p) => [...String(p || '').matchAll(SLOT)].map((m) => ({ k: m[1], v: m[2] }));
+  const MODEL_KO = Object.fromEntries(B.MODELS.map((m) => [m.k, m.ko]));
+  const fmtDate = (s) => (s ? new Date(s).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '');
+
+  /* ---------- 데이터 ---------- */
+  const st = S.load();
+  if (!st.prompts.length && !st.prefs.seeded) {
+    st.prompts = DATA.map((d) => ({
+      id: d.id, title: d.ko, en: d.en || '', category: d.cat, prompt: d.prompt, desc: d.desc || '',
+      model: d.cat === '시네마' ? 'video' : 'nano', tags: d.tags || [], folder: '', favorite: false,
+      images: d.id.startsWith('WP-') ? [] : ['img/' + d.id + '.jpg'], versions: [], vals: {}, builtin: true,
+      createdAt: SEED_AT, updatedAt: SEED_AT,
+    }));
+    st.prefs.seeded = true; S.save();
+  }
+  const all = () => S.state.prompts;
+  const find = (id) => all().find((p) => p.id === id);
+  function touch(p) { p.updatedAt = now(); S.save(); }
+  function newId() { const n = all().filter((p) => /^MY-\d+$/.test(p.id)).reduce((m, p) => Math.max(m, +p.id.slice(3)), 0) + 1; return 'MY-' + String(n).padStart(3, '0'); }
+  function addPrompt(o) {
+    const p = Object.assign({ id: newId(), title: '제목 없는 프롬프트', en: '', category: CATS[0], prompt: '', desc: '', model: 'nano', tags: [], folder: '', favorite: false, images: [], versions: [], vals: {}, createdAt: now(), updatedAt: now() }, o);
+    all().push(p); S.save(); return p;
+  }
+  function removePrompt(id) { S.state.prompts = all().filter((p) => p.id !== id); S.state.tombs[id] = now(); S.save(); }
+  const cats = () => [...new Set(CATS.concat(all().map((p) => p.category).filter(Boolean)))];
+  const folders = () => [...new Set(all().map((p) => p.folder).filter(Boolean))].sort();
+
+  /* ---------- 화면 상태 ---------- */
+  let cat = '전체', q = '', cmp = [];
+  const toastEl = $('#toast');
+  function toast(t) { toastEl.textContent = t; toastEl.classList.add('show'); clearTimeout(toastEl._t); toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2000); }
+  async function copy(t) {
+    try { await navigator.clipboard.writeText(t); toast('프롬프트를 복사했어요'); }
+    catch (_) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); toast(ok ? '프롬프트를 복사했어요' : '복사가 막혀 있어요. 직접 선택해 주세요'); }
+  }
+  function thumb(p, cls) {
+    const src = (p.images || [])[0];
+    return src ? `<img class="${cls || ''}" src="${esc(src)}" alt="${esc(p.title)} 결과 이미지" loading="lazy">`
+      : `<div class="noimg ${cls || ''}"><span>${esc((p.title || '?').slice(0, 1))}</span><small>결과 이미지 없음</small></div>`;
+  }
+  function shrink(file, max, cb) {
+    const r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = () => { const sc = Math.min(1, max / im.width); const c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.82)); }; im.src = r.result; };
+    r.readAsDataURL(file);
+  }
+
+  /* ---------- 사이드바·아래 탭 ---------- */
+  function route() { const h = location.hash.replace(/^#\/?/, ''); const [a, ...rest] = h.split('/'); return { name: a || 'all', arg: decodeURIComponent(rest.join('/')) }; }
+  function renderNav() {
+    const r = route(), n = all();
+    const item = (href, label, count, on) => `<a class="nav ${on ? 'on' : ''}" href="${href}">${label}${count != null ? `<i>${count}</i>` : ''}</a>`;
+    $('#side').innerHTML = `<a class="logo" href="#/all">월넷 프롬프트 <span>스튜디오</span></a>
+      <div class="sec">라이브러리</div>
+      ${item('#/all', '전체 프롬프트', n.length, r.name === 'all')}
+      ${item('#/mine', '내 프롬프트', n.filter((p) => !p.builtin).length, r.name === 'mine')}
+      ${item('#/fav', '즐겨찾기', n.filter((p) => p.favorite).length, r.name === 'fav')}
+      ${folders().length ? `<div class="sec">폴더</div>${folders().map((f) => item('#/folder/' + encodeURIComponent(f), esc(f), n.filter((p) => p.folder === f).length, r.name === 'folder' && r.arg === f)).join('')}` : ''}
+      <div class="sec">도구</div>
+      ${item('#/builder', '프롬프트 조립기', null, r.name === 'builder')}
+      ${item('#/settings', '설정·백업', null, r.name === 'settings')}
+      <button class="sidebtn" data-act="new"><b>＋ 새 프롬프트</b>직접 쓰거나 결과 이미지를 붙여 저장해요</button>
+      <button class="syncpill" data-act="sync"><span class="dot ${S.connected ? S.status : 'off'}"></span>${esc(S.label())}</button>
+      <div class="ver">v${APP_VERSION}</div>`;
+    const tab = (href, label, icon, on) => `<a href="${href}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon}<span>${label}</span></a>`;
+    $('#tabbar').innerHTML =
+      tab('#/all', '갤러리', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>', ['all', 'p'].includes(r.name)) +
+      tab('#/builder', '조립기', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/></svg>', r.name === 'builder') +
+      tab('#/mine', '내 것', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>', ['mine', 'fav', 'folder'].includes(r.name)) +
+      tab('#/settings', '설정', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>', r.name === 'settings');
+  }
+
+  /* ---------- 갤러리 ---------- */
+  function listFor(r) {
+    let L = all().slice();
+    if (r.name === 'mine') L = L.filter((p) => !p.builtin);
+    if (r.name === 'fav') L = L.filter((p) => p.favorite);
+    if (r.name === 'folder') L = L.filter((p) => p.folder === r.arg);
+    return L;
+  }
+  function gallery(r) {
+    const base = listFor(r);
+    let L = cat === '전체' ? base : base.filter((p) => p.category === cat);
+    if (q) { const s = q.toLowerCase(); L = L.filter((p) => [p.title, p.en, p.category, p.desc, p.folder, plain(p.prompt), (p.tags || []).join(' ')].join(' ').toLowerCase().includes(s)); }
+    L.sort((a, b) => (b.favorite - a.favorite) || (a.builtin === b.builtin ? (b.updatedAt || '').localeCompare(a.updatedAt || '') : a.builtin ? 1 : -1));
+    const title = { all: '전체 프롬프트', mine: '내 프롬프트', fav: '즐겨찾기', folder: '폴더 · ' + r.arg }[r.name] || '전체 프롬프트';
+    const cs = ['전체', ...cats().filter((c) => base.some((p) => p.category === c))];
+    if (!cs.includes(cat)) cat = '전체';
+    $('#main').innerHTML = `
+      <div class="top"><label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="분위기로 검색해 보세요 (예: 햇살, 데님, 필름, 카페)" value="${esc(q)}" aria-label="검색"></label>
+        <button class="btn ${cmp.length ? 'on' : ''}" data-act="cmp">⇆ 비교하기 ${cmp.length}</button>
+        <button class="btn dark" data-act="new">＋ 새 프롬프트</button></div>
+      ${r.name === 'mine' ? `<div class="chips mlinks"><a class="tab on" href="#/mine">내 프롬프트</a><a class="tab" href="#/fav">즐겨찾기</a>${folders().map((f) => `<a class="tab" href="#/folder/${encodeURIComponent(f)}">${esc(f)}</a>`).join('')}</div>` : ''}
+      <div class="tabs" role="group" aria-label="카테고리">${cs.map((c) => `<button class="tab ${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}<i>${c === '전체' ? base.length : base.filter((p) => p.category === c).length}</i></button>`).join('')}</div>
+      <div class="note">${esc(title)} · ${L.length}개 · 카드를 누르면 상세, ★로 즐겨찾기</div>
+      ${L.length ? `<div class="grid">${L.map(card).join('')}</div>` : `<div class="empty">${r.name === 'mine' ? '아직 내 프롬프트가 없어요. "새 프롬프트"나 조립기의 "저장"으로 만들어 보세요.' : r.name === 'fav' ? '카드의 ★를 눌러 즐겨찾기에 담아 보세요.' : '검색 결과가 없어요. 다른 단어로 찾아보세요.'}</div>`}`;
+    const qi = $('#q');
+    qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; gallery(r); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+  function card(p) {
+    return `<article class="card"><a class="thumb" href="#/p/${encodeURIComponent(p.id)}" aria-label="${esc(p.title)} 자세히 보기">${thumb(p)}<span class="badge">${esc(MODEL_KO[p.model] || '')}</span></a>
+      <button class="star ${p.favorite ? 'on' : ''}" data-fav="${esc(p.id)}" aria-label="즐겨찾기" aria-pressed="${p.favorite}">★</button>
+      <div class="cbody"><h3>${esc(p.title)}</h3><p>${esc(p.category)}${p.folder ? ' · ' + esc(p.folder) : ''}</p>
+      <div class="row"><button class="mini" data-copy="${esc(p.id)}">복사</button><button class="mini ${cmp.includes(p.id) ? 'on' : ''}" data-cmp="${esc(p.id)}">${cmp.includes(p.id) ? '비교 중' : '비교'}</button><button class="mini go" data-build="${esc(p.id)}">조립기로</button></div></div></article>`;
+  }
+
+  /* ---------- 상세 ---------- */
+  function detail(id) {
+    const p = find(id); if (!p) { location.hash = '#/all'; return; }
+    p.vals = p.vals || {};
+    const sl = slots(p.prompt), sim = all().filter((y) => y.category === p.category && y.id !== p.id).slice(0, 6);
+    const imgs = p.images || [];
+    $('#main').innerHTML = `<button class="btn back" data-act="back">← 갤러리로</button>
+    <div class="detail"><div class="col">
+      <div class="big">${thumb(p)}</div>
+      <div class="thumbs">${imgs.map((src, i) => `<button class="tb ${i === 0 ? 'on' : ''}" data-main="${i}" aria-label="${i + 1}번째 결과를 대표로"><img src="${esc(src)}" alt=""></button>`).join('')}
+        <label class="tb add">＋ 결과 추가<input type="file" accept="image/*" id="upImg" hidden></label></div>
+      ${imgs.length ? '<p class="note">작은 사진을 누르면 대표 이미지가 바뀌어요.</p>' : ''}
+      <div class="box"><h3>이 스타일은요</h3><div>${esc(p.desc || '설명이 없어요. "편집"에서 적어 보세요.')}</div></div>
+      <div class="box"><h3>버전 기록 <small>프롬프트를 고칠 때마다 남아요</small></h3>
+        ${(p.versions || []).length ? `<ol class="vers">${p.versions.slice().reverse().map((v, i) => `<li><span>v${p.versions.length - i} · ${fmtDate(v.at)}</span><button class="link" data-restore="${p.versions.length - 1 - i}">이 버전으로 되돌리기</button><code>${esc(plain(v.prompt).slice(0, 120))}…</code></li>`).join('')}</ol>` : '<p class="note" style="margin:0">아직 고친 기록이 없어요.</p>'}</div>
+    </div>
+    <div class="col">
+      <div class="box dh"><div class="note">${esc(p.id)} · ${esc(p.category)}${p.folder ? ' · 폴더 ' + esc(p.folder) : ''} · ${esc(MODEL_KO[p.model] || '')}</div>
+        <h1>${esc(p.title)}</h1>${p.en ? `<div class="en">${esc(p.en)}</div>` : ''}
+        <div class="tags">${(p.tags || []).map((t) => `<span>#${esc(t)}</span>`).join('')}</div>
+        <div class="acts"><button class="btn ${p.favorite ? 'on' : ''}" data-fav="${esc(p.id)}" aria-pressed="${p.favorite}">${p.favorite ? '★ 즐겨찾기됨' : '☆ 즐겨찾기'}</button>
+          <button class="btn ${cmp.includes(p.id) ? 'on' : ''}" data-cmp="${esc(p.id)}">⇆ 비교 담기</button>
+          <button class="btn" data-edit="${esc(p.id)}">편집</button><button class="btn" data-del="${esc(p.id)}">삭제</button></div></div>
+      <div class="box"><h3>프롬프트 <small>주황색 부분은 아래 칸에서 바꿀 수 있어요</small></h3>
+        <div class="out" id="pOut">${hi(p.prompt, p.vals)}</div>
+        ${sl.length ? `<div class="slots">${sl.map((s) => `<label for="s_${esc(s.k)}">${esc(s.k)}</label><input class="inp ${p.vals[s.k] ? 'hot' : ''}" id="s_${esc(s.k)}" data-slot="${esc(s.k)}" placeholder="${esc(s.v)}" value="${esc(p.vals[s.k] || '')}">`).join('')}</div>
+          <p class="note">나노바나나(Gemini)는 한국어도 알아들어요. 미드저니는 영어로 적어 주세요.</p>` : ''}
+        <div class="acts"><button class="btn go" data-act="cp">프롬프트 복사</button><button class="btn" data-act="rs">빈칸 비우기</button></div>
+        <p class="note">${esc((B.MODELS.find((m) => m.k === p.model) || B.MODELS[0]).note)} <a href="https://gemini.google.com/" target="_blank" rel="noopener">Gemini 열기</a></p></div>
+      ${sim.length ? `<div class="box"><h3>비슷한 스타일</h3><div class="sim">${sim.map((y) => `<a href="#/p/${encodeURIComponent(y.id)}">${thumb(y)}<span>${esc(y.title)}</span></a>`).join('')}</div></div>` : ''}
+    </div></div>`;
+    let t = null;
+    $$('[data-slot]').forEach((i) => i.oninput = () => {
+      p.vals[i.dataset.slot] = i.value.trim(); i.classList.toggle('hot', !!i.value.trim());
+      $('#pOut').innerHTML = hi(p.prompt, p.vals); clearTimeout(t); t = setTimeout(() => touch(p), 800);
+    });
+    $('[data-act=cp]').onclick = () => copy(plain(p.prompt, p.vals));
+    $('[data-act=rs]').onclick = () => { p.vals = {}; touch(p); detail(id); };
+    $('#upImg').onchange = (e) => { const f = e.target.files[0]; if (!f) return; shrink(f, 900, (url) => { p.images = [url].concat(p.images || []).slice(0, 8); if (!(touch(p), true)) return; toast('결과 이미지를 추가했어요'); detail(id); }); };
+    $$('[data-main]').forEach((b) => b.onclick = () => { const i = +b.dataset.main; const im = p.images.splice(i, 1)[0]; p.images.unshift(im); touch(p); detail(id); });
+    $$('[data-restore]').forEach((b) => b.onclick = () => { const v = p.versions[+b.dataset.restore]; p.versions.push({ at: now(), prompt: p.prompt }); p.prompt = v.prompt; touch(p); toast('그 버전으로 되돌렸어요'); detail(id); });
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- 편집 창 ---------- */
+  const dlg = $('#dlg');
+  function modal(title, html) { $('#dT').textContent = title; $('#dB').innerHTML = html; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
+  const closeModal = () => (dlg.close ? dlg.close() : dlg.removeAttribute('open'));
+  $('#dX').onclick = closeModal;
+  function editor(p) {
+    const isNew = !p; p = p || { title: '', category: cat !== '전체' ? cat : CATS[0], prompt: '', desc: '', model: 'nano', tags: [], folder: route().name === 'folder' ? route().arg : '' };
+    modal(isNew ? '새 프롬프트' : '프롬프트 편집', `<form class="form" id="fEd">
+      <label>제목<input class="inp" name="title" required value="${esc(p.title)}" placeholder="예: 베이지 미니멀 룩"></label>
+      <div class="two"><label>카테고리<input class="inp" name="category" list="catList" value="${esc(p.category)}"></label>
+        <label>폴더 (선택)<input class="inp" name="folder" list="folList" value="${esc(p.folder)}" placeholder="예: 월넷 배경화면"></label></div>
+      <datalist id="catList">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <datalist id="folList">${folders().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <label>쓰는 모델<select class="inp" name="model">${B.MODELS.map((m) => `<option value="${m.k}" ${m.k === p.model ? 'selected' : ''}>${m.ko}</option>`).join('')}</select></label>
+      <label>프롬프트<textarea class="inp" name="prompt" required placeholder="바꿔 쓸 부분은 [[의상:beige knit]]처럼 적으면 빈칸이 돼요">${esc(p.prompt)}</textarea></label>
+      <label>설명 (선택)<input class="inp" name="desc" value="${esc(p.desc)}"></label>
+      <label>태그 (쉼표로 구분)<input class="inp" name="tags" value="${esc((p.tags || []).join(', '))}" placeholder="미니멀, 베이지"></label>
+      ${isNew ? '<label class="file">결과 이미지 (선택)<input type="file" name="img" accept="image/*"></label>' : ''}
+      <button class="btn go">저장</button></form>`);
+    $('#fEd').onsubmit = (e) => {
+      e.preventDefault(); const fd = new FormData(e.target);
+      const v = { title: fd.get('title').trim(), category: fd.get('category').trim() || CATS[0], folder: fd.get('folder').trim(), model: fd.get('model'), prompt: fd.get('prompt'), desc: fd.get('desc').trim(), tags: String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean) };
+      if (isNew) {
+        const f = fd.get('img'); const go = (img) => { const n = addPrompt(Object.assign(v, { images: img ? [img] : [] })); closeModal(); toast('저장했어요'); location.hash = '#/p/' + n.id; };
+        if (f && f.size) shrink(f, 900, go); else go('');
+      } else {
+        if (v.prompt !== p.prompt) { p.versions = (p.versions || []).concat({ at: now(), prompt: p.prompt }).slice(-20); }
+        Object.assign(p, v); touch(p); closeModal(); toast('고쳤어요'); render();
+      }
+    };
+  }
+
+  /* ---------- 조립기 ---------- */
+  let BS = S.state.prefs.builder || B.preset(B.blankB(), '인스타 감성');
+  const saveB = () => { S.state.prefs.builder = BS; S.save(); };
+  function builder() {
+    const secs = [...new Set(B.VARS.map((g) => g.sec))];
+    const grp = (g) => !B.on(BS, g.k) ? '' : `<div class="vg"><div class="vh"><span>${g.ko}</span><button class="dice" data-rnd="${g.k}" aria-label="${g.ko} 무작위">무작위</button></div><div class="chips">${g.opts.map((o, i) => `<button class="chip ${[].concat(BS.sel[g.k] ?? []).includes(i) ? 'on' : ''}" data-v="${g.k}" data-i="${i}" aria-pressed="${[].concat(BS.sel[g.k] ?? []).includes(i)}">${o[0]}</button>`).join('')}</div></div>`;
+    const free = (id, l, ph, v) => `<div class="vg"><label class="vh" for="${id}"><span>${l}</span></label><input class="inp hot" id="${id}" placeholder="${ph}" value="${esc(v)}"></div>`;
+    const n = B.VARS.reduce((s, g) => s + g.opts.length, 0);
+    $('#main').innerHTML = `<div><h1 class="bt">프롬프트 조립기</h1><p class="note">변수 ${B.VARS.length}개, 옵션 ${n}개 중에서 고르면 모델에 맞는 프롬프트가 완성돼요. 안 고른 항목은 빠져요.</p></div>
+      <div class="tabs">${Object.keys(B.PRESETS).map((p) => `<button class="tab ${BS.preset === p ? 'on' : ''}" data-pre="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <div class="bwrap"><div class="bopts">
+        <div class="vg"><div class="vh"><span>무엇을 찍나요?</span></div><div class="chips"><button class="chip ${BS.subj === 'person' ? 'on' : ''}" data-subj="person">인물</button><button class="chip ${BS.subj === 'product' ? 'on' : ''}" data-subj="product">제품</button></div></div>
+        ${secs.map((s) => {
+          const gs = B.VARS.filter((g) => g.sec === s && B.on(BS, g.k));
+          const extra = s === '의상' && BS.subj === 'person' ? free('fOut', '의상 (직접 입력)', '예: 노란 니트 가디건과 연청 와이드 데님', BS.outfit) : s === '제품' && BS.subj === 'product' ? free('fProd', '제품 (직접 입력)', '예: 핑크빛 유리 세럼 병', BS.product) : '';
+          if (!gs.length && !extra) return '';
+          const sum = gs.map((g) => B.lab(BS, g.k).join('·')).filter(Boolean).join(' / ') || '선택 안 함';
+          return `<details class="sec2" ${s === '기본' || s === '인물' || s === '의상' ? 'open' : ''}><summary>${s}<i>${esc(sum)}</i></summary>${extra}${gs.map(grp).join('')}</details>`;
+        }).join('')}
+        ${free('fExtra', '추가 디테일 (직접 입력)', '예: 옷 색은 정확하게, 작은 귀걸이', BS.extra)}
+      </div>
+      <aside class="bres"><div class="vh"><span>어디에 쓸까요?</span></div>
+        <div class="chips">${B.MODELS.map((m) => `<button class="chip ${BS.model === m.k ? 'on' : ''}" data-model="${m.k}">${m.ko}</button>`).join('')}</div>
+        ${BS.model === 'video' ? `<div class="chips">${B.MOTIONS.map((m, i) => `<button class="chip ${(BS.motion || 0) === i ? 'on' : ''}" data-motion="${i}">${m[0]}</button>`).join('')}</div>` : ''}
+        <div class="out" id="bOut"></div><p class="note" id="bLen"></p>
+        <div class="acts"><button class="btn go" data-act="bcp">복사하기</button><button class="btn" data-act="ball">전체 무작위</button></div>
+        <div class="acts"><button class="btn" data-act="bsave">내 프롬프트로 저장</button><button class="btn" data-act="breset">프리셋으로 되돌리기</button></div>
+        <p class="note">${esc((B.MODELS.find((m) => m.k === BS.model) || B.MODELS[0]).note)} 주황색은 직접 입력한 부분이에요.</p></aside></div>`;
+    const out = () => { $('#bOut').innerHTML = B.assemble(BS, true, esc); const t = B.assemble(BS, false); $('#bLen').textContent = `${t.split(/\s+/).length}단어 · ${t.length}자`; };
+    const bind = (id, key) => { const e = document.getElementById(id); if (e) e.oninput = () => { BS[key] = e.value.trim(); out(); clearTimeout(e._t); e._t = setTimeout(saveB, 800); }; };
+    bind('fOut', 'outfit'); bind('fProd', 'product'); bind('fExtra', 'extra');
+    out();
+  }
+  function builderClick(t) {
+    const y = scrollY;
+    if (t.dataset.v) { const g = B.VK[t.dataset.v], i = +t.dataset.i; if (g.multi) { const a = [].concat(BS.sel[g.k] ?? []); const j = a.indexOf(i); if (j >= 0) a.splice(j, 1); else { if (a.length >= g.multi) { toast(`${g.ko.replace(/ \(.*\)/, '')}은 ${g.multi}개까지 고를 수 있어요`); return; } a.push(i); } BS.sel[g.k] = a; } else BS.sel[g.k] = BS.sel[g.k] === i ? null : i; }
+    else if (t.dataset.rnd) B.random(BS, B.VK[t.dataset.rnd]);
+    else if (t.dataset.pre) BS = B.preset(BS, t.dataset.pre);
+    else if (t.dataset.subj) BS.subj = t.dataset.subj;
+    else if (t.dataset.model) BS.model = t.dataset.model;
+    else if (t.dataset.motion) BS.motion = +t.dataset.motion;
+    else if (t.dataset.act === 'bcp') { copy(B.assemble(BS, false)); return; }
+    else if (t.dataset.act === 'ball') { B.VARS.forEach((g) => { if (B.on(BS, g.k)) B.random(BS, g); }); toast('모든 항목을 무작위로 골랐어요'); }
+    else if (t.dataset.act === 'breset') BS = B.preset(BS, BS.preset || '인스타 감성');
+    else if (t.dataset.act === 'bsave') {
+      let p = B.assemble(BS, false);
+      if (BS.outfit) p = p.replace(BS.outfit, `[[의상:${BS.outfit}]]`);
+      if (BS.product) p = p.replace(BS.product, `[[제품:${BS.product}]]`);
+      const catName = { '프로필 사진': '프로필' }[BS.preset] || BS.preset || '인스타 감성';
+      const n = addPrompt({ title: `${BS.preset || '조립기'} 응용`, category: catName, model: BS.model, prompt: p, desc: '조립기로 만든 프롬프트: ' + B.VARS.map((g) => B.lab(BS, g.k).join('·')).filter(Boolean).join(', '), tags: ['조립기'] });
+      toast(`${n.id}로 저장했어요`); renderNav(); return;
+    }
+    saveB(); builder(); window.scrollTo(0, y);
+  }
+  function toBuilder(id) {
+    const p = find(id); if (!p) return;
+    const pre = { '쇼핑몰 착용컷': '쇼핑몰 착용컷', '제품 상세': '제품 상세', '프로필': '프로필 사진', '시네마': '시네마' }[p.category] || '인스타 감성';
+    BS = B.preset(BS, pre); const sl = Object.fromEntries(slots(p.prompt).map((s) => [s.k, (p.vals || {})[s.k] || s.v]));
+    if (sl['의상']) BS.outfit = sl['의상']; if (sl['제품']) BS.product = sl['제품']; BS.model = p.model === 'video' ? 'video' : BS.model;
+    saveB(); location.hash = '#/builder'; toast('이 프롬프트의 용도로 조립기를 열었어요');
+  }
+
+  /* ---------- 설정 ---------- */
+  function settings() {
+    const conn = S.connected;
+    $('#main').innerHTML = `<h1 class="bt">설정·백업</h1>
+    <div class="setgrid">
+      <section class="box"><h3>구글 드라이브 저장 <small>${esc(S.label())}${S.lastSyncAt ? ' · 마지막 ' + new Date(S.lastSyncAt).toLocaleString('ko-KR') : ''}</small></h3>
+        <p>연결하면 PC, 노트북, 태블릿, 폰에서 같은 프롬프트를 볼 수 있어요. 드라이브에 「월넷 프롬프트 스튜디오」 폴더와 prompts.json 파일이 생겨요.</p>
+        ${conn ? `<div class="acts"><button class="btn go" data-act="syncnow">지금 맞추기</button><button class="btn" data-act="disc">연결 끊기</button></div>`
+        : `<label>구글 클라이언트 ID<input class="inp" id="cid" value="${esc(S.clientId)}" placeholder="1234-abcd.apps.googleusercontent.com"></label>
+          <div class="acts"><button class="btn go" data-act="conn">드라이브 연결</button></div>
+          <details class="help"><summary>클라이언트 ID 만드는 법 (처음 한 번)</summary><ol>
+            <li>console.cloud.google.com 에서 프로젝트를 고르거나 만들어요. 기록장에 쓴 프로젝트를 써도 돼요.</li>
+            <li>API 및 서비스 › 라이브러리 › "Google Drive API" 사용 설정.</li>
+            <li>사용자 인증 정보 › 사용자 인증 정보 만들기 › OAuth 클라이언트 ID › 웹 애플리케이션.</li>
+            <li>승인된 자바스크립트 원본에 이 앱 주소(예: https://duulnet-dev.github.io)를 넣고 만들기.</li>
+            <li>나온 클라이언트 ID를 위 칸에 붙여 넣고 "드라이브 연결"을 눌러요.</li></ol></details>`}
+        ${S.lastError ? `<p class="err">${esc(S.lastError)}</p>` : ''}</section>
+      <section class="box"><h3>백업 파일</h3><p>모든 프롬프트와 결과 이미지를 파일 하나로 내려받거나, 그 파일을 다시 불러와요. 드라이브 없이도 옮길 수 있어요.</p>
+        <div class="acts"><button class="btn go" data-act="exp">백업 내려받기</button><label class="btn">백업 불러오기<input type="file" id="impJson" accept=".json,application/json" hidden></label></div></section>
+      <section class="box"><h3>엑셀·CSV 불러오기</h3><p>첫 줄에 <b>제목, 카테고리, 프롬프트, 설명, 태그, 폴더</b> 열이 있는 파일을 올려 주세요. "프롬프트"나 "prompt"가 들어간 열은 찾아요.</p>
+        <label class="file">.xlsx, .csv 파일 선택<input type="file" id="impCsv" accept=".xlsx,.xls,.csv"></label><div id="impRes" class="note"></div></section>
+      <section class="box"><h3>화면</h3><div class="chips">${[['auto', '기기 설정 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([k, l]) => `<button class="chip ${(S.state.prefs.theme || 'auto') === k ? 'on' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
+        <p class="note">앱으로 설치: PC 크롬은 주소창 오른쪽 설치 버튼, 아이폰은 사파리 공유 › 홈 화면에 추가, 안드로이드는 크롬 메뉴 › 앱 설치.</p>
+        <p class="note">월넷 프롬프트 스튜디오 v${APP_VERSION} (클로드판) · 프롬프트 ${all().length}개</p></section>
+    </div>`;
+    $('#impJson').onchange = (e) => { const f = e.target.files[0]; if (!f) return; f.text().then((t) => { try { const n = S.importJson(t); toast(`${n}개를 불러와 합쳤어요`); render(); } catch (err) { toast(err.message); } }); };
+    $('#impCsv').onchange = (e) => importTable(e.target.files[0]);
+  }
+  async function loadXlsx() { if (window.XLSX) return; await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('엑셀 읽기 도구를 불러오지 못했어요. CSV로 저장해 올려 주세요.')); document.head.appendChild(s); }); }
+  function csv(t) { const out = []; let row = [], cur = '', qt = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (qt) { if (c === '"' && t[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') qt = false; else cur += c; } else if (c === '"') qt = true; else if (c === ',') { row.push(cur); cur = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cur); out.push(row); row = []; cur = ''; } else cur += c; } if (cur || row.length) { row.push(cur); out.push(row); } return out; }
+  async function importTable(f) {
+    if (!f) return; const res = $('#impRes');
+    try {
+      let rows;
+      if (/\.csv$/i.test(f.name)) rows = csv(await f.text());
+      else { await loadXlsx(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }); }
+      const h = (rows[0] || []).map((s) => String(s).toLowerCase()), col = (keys) => h.findIndex((c) => keys.some((k) => c.includes(k)));
+      const ci = { t: col(['제목', '이름', 'title', 'name']), c: col(['카테고리', '분류', 'category']), p: col(['프롬프트', 'prompt']), d: col(['설명', 'desc', '메모']), g: col(['태그', 'tag']), f: col(['폴더', 'folder']) };
+      if (ci.p < 0) { res.textContent = '프롬프트 열을 찾지 못했어요. 첫 줄에 "프롬프트" 열 이름을 넣어 주세요.'; return; }
+      let n = 0;
+      rows.slice(1).forEach((r) => { const p = String(r[ci.p] || '').trim(); if (!p) return; addPrompt({ title: ci.t >= 0 ? String(r[ci.t]) : p.slice(0, 18), category: ci.c >= 0 && r[ci.c] ? String(r[ci.c]) : CATS[0], prompt: p, desc: ci.d >= 0 ? String(r[ci.d]) : '', tags: ci.g >= 0 ? String(r[ci.g]).split(/[,#]/).map((s) => s.trim()).filter(Boolean) : [], folder: ci.f >= 0 ? String(r[ci.f]) : '' }); n++; });
+      res.innerHTML = `<b>${n}개</b>를 불러왔어요. <a href="#/mine">내 프롬프트 보기</a>`; renderNav();
+    } catch (err) { res.textContent = '파일을 읽지 못했어요: ' + err.message; }
+  }
+  function applyTheme() { const t = S.state.prefs.theme || 'auto'; if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t; }
+
+  /* ---------- 비교 ---------- */
+  function showCmp() {
+    if (!cmp.length) { toast('카드의 "비교"를 눌러 2~3개를 담아 보세요'); return; }
+    modal(`스타일 비교 (${cmp.length}개)`, `<div class="cmp">${cmp.map((id) => { const p = find(id); return p ? `<div class="col"><div class="big">${thumb(p)}</div><h3>${esc(p.title)}</h3><div class="out">${hi(p.prompt, p.vals)}</div><div class="acts"><button class="btn go" data-copy="${esc(p.id)}">복사</button><button class="btn" data-cmp="${esc(p.id)}">빼기</button></div></div>` : ''; }).join('')}</div>`);
+  }
+
+  /* ---------- 클릭 처리 ---------- */
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('button, [data-act]'); if (!t) return;
+    const d = t.dataset;
+    if (route().name === 'builder' && (d.v || d.rnd || d.pre || d.subj || d.model || d.motion || ['bcp', 'ball', 'breset', 'bsave'].includes(d.act))) return builderClick(t);
+    if (d.fav) { const p = find(d.fav); p.favorite = !p.favorite; touch(p); toast(p.favorite ? '즐겨찾기에 담았어요' : '즐겨찾기에서 뺐어요'); render(); }
+    else if (d.copy) { const p = find(d.copy); if (p) copy(plain(p.prompt, p.vals)); }
+    else if (d.cmp) { const id = d.cmp; if (cmp.includes(id)) cmp = cmp.filter((c) => c !== id); else { if (cmp.length >= 3) { toast('비교는 3개까지 담을 수 있어요'); return; } cmp.push(id); } if (dlg.open) { cmp.length ? showCmp() : closeModal(); } render(); }
+    else if (d.build) toBuilder(d.build);
+    else if (d.cat) { cat = d.cat; render(); }
+    else if (d.edit) editor(find(d.edit));
+    else if (d.del) { const p = find(d.del); if (p && confirm(`"${p.title}"을(를) 지울까요?`)) { removePrompt(p.id); cmp = cmp.filter((c) => c !== p.id); toast('지웠어요'); location.hash = '#/all'; } }
+    else if (d.theme) { S.state.prefs.theme = d.theme; S.save(); applyTheme(); settings(); }
+    else if (d.act === 'new') editor(null);
+    else if (d.act === 'cmp') showCmp();
+    else if (d.act === 'back') history.length > 1 ? history.back() : (location.hash = '#/all');
+    else if (d.act === 'sync') { if (!S.connected) { location.hash = '#/settings'; return; } try { await S.syncNow(true); toast('드라이브와 맞췄어요'); } catch (err) { toast(err.message); } }
+    else if (d.act === 'conn') { try { await S.connect($('#cid').value); toast('드라이브에 연결했어요'); } catch (err) { toast(err.message); } settings(); renderNav(); }
+    else if (d.act === 'syncnow') { try { await S.syncNow(true); toast('드라이브와 맞췄어요'); } catch (err) { toast(err.message); } settings(); }
+    else if (d.act === 'disc') { S.disconnect(); toast('연결을 끊었어요. 데이터는 이 기기에 남아 있어요.'); settings(); renderNav(); }
+    else if (d.act === 'exp') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.exportJson()], { type: 'application/json' })); a.download = `월넷프롬프트스튜디오-백업-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href); }
+  });
+
+  /* ---------- 그리기 ---------- */
+  function render() {
+    const r = route(); renderNav();
+    document.body.dataset.view = r.name;
+    if (r.name === 'p') detail(r.arg);
+    else if (r.name === 'builder') builder();
+    else if (r.name === 'settings') settings();
+    else gallery(r);
+  }
+  S.onChange((kind) => { if (kind === 'status') renderNav(); if (kind === 'data') render(); if (kind === 'quota') toast('기기 저장 공간이 부족해요. 결과 이미지를 줄이거나 백업 후 정리해 주세요.'); });
+  window.addEventListener('hashchange', () => { render(); });
+  applyTheme(); render();
+  S.syncNow(false);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
