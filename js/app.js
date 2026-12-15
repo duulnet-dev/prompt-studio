@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.0.1';
+  const APP_VERSION = '1.0.2';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';

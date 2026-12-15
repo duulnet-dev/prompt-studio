@@ -42,7 +42,10 @@
   /* ---------- 드라이브 설정 ---------- */
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) { cfg = {}; }
-  cfg = Object.assign({ clientId: '', connected: false, fileId: null, lastSyncAt: null }, cfg);
+  /* 기록장(ict-notes)과 같은 구글 OAuth 클라이언트 ID. duulnet-dev.github.io 주소에서 동작해요. */
+  const DEFAULT_CLIENT_ID = '479052168598-ma64d5d88lfq4rcjdci3j5pi0gajigp5.apps.googleusercontent.com';
+  if (!cfg.clientId) delete cfg.clientId;
+  cfg = Object.assign({ clientId: DEFAULT_CLIENT_ID, connected: false, fileId: null, lastSyncAt: null }, cfg);
   const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (_) {} };
   function label() {
     if (!cfg.connected) return '이 기기에만 저장 중';

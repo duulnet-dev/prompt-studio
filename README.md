@@ -12,6 +12,7 @@ PC·노트북·태블릿·폰에서 모두 쓰는 프롬프트 관리 웹앱(PWA
 3. 나온 주소(https://아이디.github.io/저장소/)로 접속, 폰에서는 "홈 화면에 추가".
 
 ## 구글 드라이브 연동
+- 기록장(ict-notes)과 같은 클라이언트 ID가 기본으로 들어 있어요. https://duulnet-dev.github.io/prompt-studio/ 에서 "드라이브 연결"만 누르면 돼요.
 1. Google Cloud Console에서 OAuth 클라이언트 ID(웹 애플리케이션) 생성
 2. 승인된 자바스크립트 원본에 배포 주소(예: https://duulnet-dev.github.io) 추가
 3. 앱 설정 화면에 클라이언트 ID 붙여넣고 "연결"
