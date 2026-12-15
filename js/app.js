@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.0.3';
+  const APP_VERSION = '1.0.4';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -262,7 +262,8 @@
     <div class="setgrid">
       <section class="box"><h3>구글 드라이브 저장 <small>${esc(S.label())}${S.lastSyncAt ? ' · 마지막 ' + new Date(S.lastSyncAt).toLocaleString('ko-KR') : ''}</small></h3>
         <p>연결하면 PC, 노트북, 태블릿, 폰에서 같은 프롬프트를 볼 수 있어요. 드라이브에 「월넷 프롬프트 스튜디오」 폴더와 prompts.json 파일이 생겨요.</p>
-        ${conn ? `<div class="acts"><button class="btn go" data-act="syncnow">지금 맞추기</button><button class="btn" data-act="disc">연결 끊기</button></div>`
+        ${!/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? `<p class="note">지금은 미리보기 화면이라 구글 로그인이 막혀 있어요. 드라이브 연결은 실제 주소에서 해 주세요.</p><div class="acts"><a class="btn go" href="https://duulnet-dev.github.io/prompt-studio/#/settings" target="_blank" rel="noopener">실제 주소로 열기</a></div>`
+        : conn ? `<div class="acts"><button class="btn go" data-act="syncnow">지금 맞추기</button><button class="btn" data-act="disc">연결 끊기</button></div>`
         : `<label>구글 클라이언트 ID<input class="inp" id="cid" value="${esc(S.clientId)}" placeholder="1234-abcd.apps.googleusercontent.com"></label>
           <div class="acts"><button class="btn go" data-act="conn">드라이브 연결</button></div>
           <details class="help"><summary>클라이언트 ID 만드는 법 (처음 한 번)</summary><ol>
