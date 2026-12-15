@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.0.4';
+  const APP_VERSION = '1.0.5';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -144,7 +144,7 @@
         <div class="out" id="pOut">${hi(p.prompt, p.vals)}</div>
         ${sl.length ? `<div class="slots">${sl.map((s) => `<label for="s_${esc(s.k)}">${esc(s.k)}</label><input class="inp ${p.vals[s.k] ? 'hot' : ''}" id="s_${esc(s.k)}" data-slot="${esc(s.k)}" placeholder="${esc(s.v)}" value="${esc(p.vals[s.k] || '')}">`).join('')}</div>
           <p class="note">나노바나나(Gemini)는 한국어도 알아들어요. 미드저니는 영어로 적어 주세요.</p>` : ''}
-        <div class="acts"><button class="btn go" data-act="cp">프롬프트 복사</button><button class="btn" data-act="rs">빈칸 비우기</button></div>
+        <div class="acts"><button class="btn go" data-act="cp">프롬프트 복사</button><button class="btn" data-act="rs">기본값으로 되돌리기</button></div>
         <p class="note">${esc((B.MODELS.find((m) => m.k === p.model) || B.MODELS[0]).note)} <a href="https://gemini.google.com/" target="_blank" rel="noopener">Gemini 열기</a></p></div>
       ${sim.length ? `<div class="box"><h3>비슷한 스타일</h3><div class="sim">${sim.map((y) => `<a href="#/p/${encodeURIComponent(y.id)}">${thumb(y)}<span>${esc(y.title)}</span></a>`).join('')}</div></div>` : ''}
     </div></div>`;
