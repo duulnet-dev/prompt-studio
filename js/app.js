@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -21,11 +21,29 @@
     st.prompts = DATA.map((d) => ({
       id: d.id, title: d.ko, en: d.en || '', category: d.cat, prompt: d.prompt, desc: d.desc || '',
       model: d.cat === '시네마' ? 'video' : 'nano', tags: d.tags || [], folder: '', favorite: false,
-      images: d.id.startsWith('WP-') ? [] : ['img/' + d.id + '.jpg'], versions: [], vals: {}, builtin: true,
+      images: ['img/' + d.id + '.jpg'], versions: [], vals: {}, builtin: true,
       createdAt: SEED_AT, updatedAt: SEED_AT,
     }));
     st.prefs.seeded = true; S.save();
   }
+  /* 샘플 업데이트 (v1.3): 새 샘플은 추가하고, 직접 고치지 않은 기본 샘플은 새 프롬프트로 바꿔요. 지운 샘플은 다시 넣지 않아요. */
+  (function upgradeSeed() {
+    let n = 0; const tombs = S.state.tombs || {};
+    DATA.forEach((d) => {
+      if (tombs[d.id]) return;
+      const p = S.state.prompts.find((x) => x.id === d.id), img = 'img/' + d.id + '.jpg';
+      if (!p) {
+        S.state.prompts.push({ id: d.id, title: d.ko, en: d.en || '', category: d.cat, prompt: d.prompt, desc: d.desc || '',
+          model: d.cat === '시네마' ? 'video' : 'nano', tags: d.tags || [], folder: '', favorite: false, images: [img],
+          versions: [], vals: {}, builtin: true, createdAt: now(), updatedAt: now() }); n++; return;
+      }
+      if (!p.builtin || (p.versions || []).length || p.prompt === d.prompt) return;
+      Object.assign(p, { title: d.ko, en: d.en || '', category: d.cat, prompt: d.prompt, desc: d.desc || '', tags: d.tags || [] });
+      const mine = (p.images || []).filter((u) => !/^img\//.test(u));
+      p.images = mine.concat(img); p.updatedAt = now(); n++;
+    });
+    if (n) S.save();
+  })();
   const all = () => S.state.prompts;
   const find = (id) => all().find((p) => p.id === id);
   function touch(p) { p.updatedAt = now(); S.save(); }
@@ -128,6 +146,13 @@
     const p = f && find(route().arg); if (!p) return;
     e.preventDefault(); addResultImage(p, f.getAsFile());
   });
+  const REF_TXT = '첨부한 사진을 참고해서 만들어 줘. 인물의 얼굴 느낌, 헤어, 분위기, 조명, 색감, 구도를 사진과 최대한 비슷하게 살리고, 아래 프롬프트 내용대로 그려 줘.';
+  const REV_TXT = '첨부한 사진을 그대로 다시 만들 수 있도록 아주 자세한 영어 이미지 생성 프롬프트를 써 줘. 인물(나이대, 얼굴 생김새, 헤어, 메이크업, 표정), 의상, 포즈, 장소와 배경, 조명의 방향과 색, 카메라 렌즈와 구도, 색감과 화풍을 모두 넣어서 한 문단으로 써 줘. 그 아래에 한국어 설명도 짧게 붙여 줘.';
+  function saveImg(p) {
+    const src = (p.images || [])[0]; if (!src) return;
+    const a = document.createElement('a'); a.href = src; a.download = (p.id || 'image') + '.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
   function detail(id) {
     const p = find(id); if (!p) { location.hash = '#/all'; return; }
     p.vals = p.vals || {};
@@ -155,6 +180,8 @@
         ${sl.length ? `<div class="slots">${sl.map((s) => `<label for="s_${esc(s.k)}">${esc(s.k)}</label><input class="inp ${p.vals[s.k] ? 'hot' : ''}" id="s_${esc(s.k)}" data-slot="${esc(s.k)}" placeholder="${esc(s.v)}" value="${esc(p.vals[s.k] || '')}">`).join('')}</div>
           <p class="note">나노바나나(Gemini)는 한국어도 알아들어요. 미드저니는 영어로 적어 주세요.</p>` : ''}
         <div class="acts"><button class="btn go" data-act="cp">프롬프트 복사</button><button class="btn" data-act="rs">기본값으로 되돌리기</button></div>
+        <div class="acts"><button class="btn" data-act="withimg" title="대표 사진을 내려받고, 사진을 참고하라는 문장을 붙여 복사해요">📎 사진과 함께 쓰기</button><button class="btn" data-act="rev" title="사진을 AI에 주고 프롬프트를 거꾸로 받아내는 문장을 복사해요">🔍 사진에서 프롬프트 뽑기</button></div>
+        <p class="note">AI가 비슷하게 못 그릴 때: <b>사진과 함께 쓰기</b>를 누르고 AI 창에 내려받은 사진을 먼저 올린 뒤 붙여 넣으세요. <b>사진에서 프롬프트 뽑기</b>는 마음에 드는 사진을 AI에 주고 그 사진을 만드는 프롬프트를 받아내요.</p>
         ${aiLinks()}
         <p class="note">${esc((B.MODELS.find((m) => m.k === p.model) || B.MODELS[0]).note)}</p></div>
       ${sim.length ? `<div class="box"><h3>비슷한 스타일</h3><div class="sim">${sim.map((y) => `<a href="#/p/${encodeURIComponent(y.id)}">${thumb(y)}<span>${esc(y.title)}</span></a>`).join('')}</div></div>` : ''}
@@ -165,6 +192,8 @@
       $('#pOut').innerHTML = hi(p.prompt, p.vals); clearTimeout(t); t = setTimeout(() => touch(p), 800);
     });
     $('[data-act=cp]').onclick = () => copy(plain(p.prompt, p.vals));
+    $('[data-act=withimg]').onclick = () => { saveImg(p); copy(REF_TXT + '\n\n' + plain(p.prompt, p.vals)); };
+    $('[data-act=rev]').onclick = () => { saveImg(p); copy(REV_TXT); };
     $('[data-act=rs]').onclick = () => { p.vals = {}; touch(p); detail(id); };
     $('#upImg').onchange = (e) => { const f = e.target.files[0]; if (f) addResultImage(p, f); };
     $$('[data-main]').forEach((b) => b.onclick = () => { const i = +b.dataset.main; const im = p.images.splice(i, 1)[0]; p.images.unshift(im); touch(p); detail(id); });
