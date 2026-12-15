@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.0.5';
+  const APP_VERSION = '1.0.6';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -8,10 +8,10 @@
   const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const now = () => new Date().toISOString();
-  const SLOT = /\[\[([^:\]]+):([^\]]*)\]\]/g;
-  const plain = (p, v) => String(p || '').replace(SLOT, (m, k, d) => (v && v[k]) || d);
-  const hi = (p, v) => esc(p).replace(SLOT, (m, k, d) => `<mark>${v && v[k] ? esc(v[k]) : d}</mark>`);
-  const slots = (p) => [...String(p || '').matchAll(SLOT)].map((m) => ({ k: m[1], v: m[2] }));
+  const SLOT = /\[\[([^:\]]+)(?::([^\]]*))?\]\]/g;  /* [[이름:기본값]] 또는 [[이름]] */
+  const plain = (p, v) => String(p || '').replace(SLOT, (m, k, d) => (v && v[k]) || d || `[${k}]`);
+  const hi = (p, v) => esc(p).replace(SLOT, (m, k, d) => `<mark>${v && v[k] ? esc(v[k]) : (d || `[${k}]`)}</mark>`);
+  const slots = (p) => [...String(p || '').matchAll(SLOT)].map((m) => ({ k: m[1], v: m[2] || '' })).filter((s, i, a) => a.findIndex((x) => x.k === s.k) === i);
   const MODEL_KO = Object.fromEntries(B.MODELS.map((m) => [m.k, m.ko]));
   const fmtDate = (s) => (s ? new Date(s).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '');
 
@@ -175,7 +175,7 @@
       <datalist id="catList">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <datalist id="folList">${folders().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <label>쓰는 모델<select class="inp" name="model">${B.MODELS.map((m) => `<option value="${m.k}" ${m.k === p.model ? 'selected' : ''}>${m.ko}</option>`).join('')}</select></label>
-      <label>프롬프트<textarea class="inp" name="prompt" required placeholder="바꿔 쓸 부분은 [[의상:beige knit]]처럼 적으면 빈칸이 돼요">${esc(p.prompt)}</textarea></label>
+      <label>프롬프트<textarea class="inp" name="prompt" required placeholder="바꿔 쓸 부분은 [[주제]] 또는 [[의상:beige knit]](기본값 포함)처럼 적으면 입력칸이 생겨요">${esc(p.prompt)}</textarea></label>
       <label>설명 (선택)<input class="inp" name="desc" value="${esc(p.desc)}"></label>
       <label>태그 (쉼표로 구분)<input class="inp" name="tags" value="${esc((p.tags || []).join(', '))}" placeholder="미니멀, 베이지"></label>
       ${isNew ? '<label class="file">결과 이미지 (선택)<input type="file" name="img" accept="image/*"></label>' : ''}
