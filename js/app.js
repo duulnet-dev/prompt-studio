@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.0.2';
+  const APP_VERSION = '1.0.3';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -62,7 +62,7 @@
   function renderNav() {
     const r = route(), n = all();
     const item = (href, label, count, on) => `<a class="nav ${on ? 'on' : ''}" href="${href}">${label}${count != null ? `<i>${count}</i>` : ''}</a>`;
-    $('#side').innerHTML = `<a class="logo" href="#/all">월넷 프롬프트 <span>스튜디오</span></a>
+    $('#side').innerHTML = `<a class="logo" href="#/all">월넷 프롬프트<br><span>스튜디오</span></a>
       <div class="sec">라이브러리</div>
       ${item('#/all', '전체 프롬프트', n.length, r.name === 'all')}
       ${item('#/mine', '내 프롬프트', n.filter((p) => !p.builtin).length, r.name === 'mine')}
