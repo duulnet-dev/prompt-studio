@@ -125,9 +125,15 @@
     local.prompts.forEach((p) => { const r = byId.get(p.id); if (!r || (p.updatedAt || '') >= (r.updatedAt || '')) byId.set(p.id, p); });
     const prompts = [...byId.values()].filter((p) => !tombs[p.id] || tombs[p.id] < (p.updatedAt || ''));
     const prefs = Object.assign({}, remote.prefs || {}, local.prefs || {});
+    // 내 옵션은 기기끼리 합쳐요 (추가는 모두 모으고, 지운 건 지운 채로)
+    const lo = (local.prefs || {}).myOpts, ro = (remote.prefs || {}).myOpts;
+    if (lo || ro) {
+      const items = new Map(); [...((ro || {}).items || []), ...((lo || {}).items || [])].forEach((c) => items.set(c.id, c));
+      prefs.myOpts = { items: [...items.values()], dels: Object.assign({}, (ro || {}).dels, (lo || {}).dels) };
+    }
     return { prompts, tombs, prefs };
   }
-  const sig = (s) => s.prompts.map((p) => p.id + '@' + p.updatedAt).sort().join('|') + JSON.stringify(s.tombs);
+  const sig = (s) => s.prompts.map((p) => p.id + '@' + p.updatedAt).sort().join('|') + JSON.stringify(s.tombs) + JSON.stringify(((s.prefs || {}).myOpts) || null);
 
   async function syncNow(interactive) {
     if (!cfg.connected) return;
@@ -144,7 +150,7 @@
       let remote = {}; try { remote = JSON.parse(text || '{}'); } catch (_) { remote = {}; }
       const merged = merge(state, remote);
       const changedHere = sig(merged) !== sig(state);
-      const changedThere = sig(merged) !== sig({ prompts: remote.prompts || [], tombs: remote.tombs || {} });
+      const changedThere = sig(merged) !== sig({ prompts: remote.prompts || [], tombs: remote.tombs || {}, prefs: remote.prefs || {} });
       if (changedThere || !remote.format) {
         const body = JSON.stringify({ app: '월넷 프롬프트 스튜디오', format: FORMAT, version: 1, savedAt: new Date().toISOString(), prompts: merged.prompts, tombs: merged.tombs, prefs: merged.prefs });
         await api(UP + '/files/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });

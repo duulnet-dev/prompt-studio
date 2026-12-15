@@ -96,6 +96,22 @@ textarea.inp{min-height:130px;resize:vertical}
 .chip{font-size:13px;padding:6px 11px;border-radius:16px;border:1px solid var(--line);background:none;min-height:36px}
 .chip.on{background:var(--accs);border-color:var(--acc);color:var(--acct);font-weight:500}
 .dice{border:1px solid var(--line);background:none;border-radius:8px;padding:0 10px;min-height:32px;font-size:12px;color:var(--mut)}
+.vbtn{display:flex;gap:6px}
+.chip.more{border-style:dashed;color:var(--mut)}
+.chip.add{border-style:dashed;color:var(--acct)}
+.chip.mine{border-color:var(--acc)}
+.tip{position:fixed;z-index:60;max-width:min(320px,calc(100vw - 16px));background:#1f1d1a;color:#f3efe8;border:1px solid #4a4640;border-radius:10px;padding:8px 11px;font-size:13px;line-height:1.5;white-space:pre-line;pointer-events:none;opacity:0;transition:opacity .12s;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.tip.show{opacity:1}
+.kowrap{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.kowrap summary{cursor:pointer;font-size:14px;font-weight:600;min-height:32px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kowrap summary small{font-weight:400;color:var(--mut);font-size:12px}
+.ko{font-size:14px;line-height:1.7;white-space:pre-line;padding:6px 0;max-height:30vh;overflow:auto}
+.ko em{color:var(--acct);font-style:normal;font-weight:600}
+.molist{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}
+.molist li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:13px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.molist span{color:var(--mut);overflow-wrap:anywhere}
+.btn.sm{min-height:32px;padding:0 10px;font-size:12px}
+.mt{margin:16px 0 0}
 .bres{position:sticky;top:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .bres .out{max-height:46vh;overflow:auto}
 .bres .acts{margin-top:0}
@@ -145,6 +161,10 @@ dialog::backdrop{background:rgba(20,18,16,.55)}
   body[data-view=builder] .bres .vh,body[data-view=builder] .bres > p.note:last-child{display:none}
   body[data-view=builder] .bres .chips{flex-wrap:nowrap;overflow-x:auto;gap:6px}
   body[data-view=builder] .bres .chip{flex:none;padding:5px 10px;font-size:12px}
+  body[data-view=builder] .bres .kowrap{border-color:#4a4640;margin-top:4px;padding-top:4px}
+  body[data-view=builder] .bres .kowrap summary{min-height:28px;font-size:12px}
+  body[data-view=builder] .bres .kowrap summary small{display:none}
+  body[data-view=builder] .bres .ko{max-height:22vh;font-size:12px;color:#e9e5dd}
   body[data-view=builder] .bres #bLen{margin:2px 0 6px;font-size:11px}
   body[data-view=builder] .bres .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;margin:6px 0 0}
   body[data-view=builder] .bres .acts .btn{padding:7px 4px;font-size:12px;min-height:0}

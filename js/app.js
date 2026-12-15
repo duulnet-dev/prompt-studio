@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.0.6';
+  const APP_VERSION = '1.1.0';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -195,16 +195,26 @@
 
   /* ---------- 조립기 ---------- */
   let BS = S.state.prefs.builder || B.preset(B.blankB(), '인스타 감성');
+  const myOpts = () => { const m = S.state.prefs.myOpts || { items: [], dels: {} }; return m.items.filter((c) => !m.dels[c.id]); };
+  B.setCustom(myOpts());
+  const moreOpen = new Set();
   const saveB = () => { S.state.prefs.builder = BS; S.save(); };
   function builder() {
     const secs = [...new Set(B.VARS.map((g) => g.sec))];
-    const grp = (g) => !B.on(BS, g.k) ? '' : `<div class="vg"><div class="vh"><span>${g.ko}</span><button class="dice" data-rnd="${g.k}" aria-label="${g.ko} 무작위">무작위</button></div><div class="chips">${g.opts.map((o, i) => `<button class="chip ${[].concat(BS.sel[g.k] ?? []).includes(i) ? 'on' : ''}" data-v="${g.k}" data-i="${i}" aria-pressed="${[].concat(BS.sel[g.k] ?? []).includes(i)}">${o[0]}</button>`).join('')}</div></div>`;
+    const grp = (g) => {
+      if (!B.on(BS, g.k)) return '';
+      const sel = [].concat(BS.sel[g.k] ?? []);
+      const hidden = g.base - g.show, open = moreOpen.has(g.k) || sel.some((i) => i >= g.show && i < g.base);
+      const chip = (o, i) => `<button class="chip ${sel.includes(i) ? 'on' : ''} ${o[3] ? 'mine' : ''}" data-v="${g.k}" data-i="${i}" aria-pressed="${sel.includes(i)}" data-tip="${esc((o[2] ? o[2] + '\n' : '') + '→ ' + o[1].replace('{p}', 'their'))}">${esc(o[0])}</button>`;
+      const list = g.opts.map((o, i) => (i < g.show || i >= g.base || open ? chip(o, i) : '')).join('');
+      return `<div class="vg"><div class="vh"><span>${g.ko}</span><span class="vbtn"><button class="dice" data-none="${g.k}" aria-label="${g.ko} 선택 안 함">선택 안 함</button><button class="dice" data-rnd="${g.k}" aria-label="${g.ko} 무작위">무작위</button></span></div><div class="chips">${list}${hidden > 0 ? `<button class="chip more" data-more="${g.k}">${open ? '접기' : `더 보기 +${hidden}`}</button>` : ''}${g.k === 'gender' ? '' : `<button class="chip add" data-myopt="${g.k}">＋ 내 옵션</button>`}</div></div>`;
+    };
     const free = (id, l, ph, v) => `<div class="vg"><label class="vh" for="${id}"><span>${l}</span></label><input class="inp hot" id="${id}" placeholder="${ph}" value="${esc(v)}"></div>`;
     const n = B.VARS.reduce((s, g) => s + g.opts.length, 0);
-    $('#main').innerHTML = `<div><h1 class="bt">프롬프트 조립기</h1><p class="note">변수 ${B.VARS.length}개, 옵션 ${n}개 중에서 고르면 모델에 맞는 프롬프트가 완성돼요. 안 고른 항목은 빠져요.</p></div>
+    $('#main').innerHTML = `<div><h1 class="bt">프롬프트 조립기</h1><p class="note">변수 ${B.VARS.length}개, 옵션 ${n}개 중에서 고르면 모델에 맞는 프롬프트가 완성돼요. 안 고른 항목은 빠져요. 옵션에 마우스를 올리거나(폰은 길게 누르기) 뜻과 실제 영어 문구를 볼 수 있어요.</p></div>
       <div class="tabs">${Object.keys(B.PRESETS).map((p) => `<button class="tab ${BS.preset === p ? 'on' : ''}" data-pre="${esc(p)}">${esc(p)}</button>`).join('')}</div>
       <div class="bwrap"><div class="bopts">
-        <div class="vg"><div class="vh"><span>무엇을 찍나요?</span></div><div class="chips"><button class="chip ${BS.subj === 'person' ? 'on' : ''}" data-subj="person">인물</button><button class="chip ${BS.subj === 'product' ? 'on' : ''}" data-subj="product">제품</button></div></div>
+        <div class="vg"><div class="vh"><span>무엇을 찍나요?</span></div><div class="chips"><button class="chip ${BS.subj === 'person' ? 'on' : ''}" data-subj="person">인물</button><button class="chip ${BS.subj === 'product' ? 'on' : ''}" data-subj="product">제품</button><button class="chip ${BS.subj === 'animal' ? 'on' : ''}" data-subj="animal">동물</button></div></div>
         ${secs.map((s) => {
           const gs = B.VARS.filter((g) => g.sec === s && B.on(BS, g.k));
           const extra = s === '의상' && BS.subj === 'person' ? free('fOut', '의상 (직접 입력)', '예: 노란 니트 가디건과 연청 와이드 데님', BS.outfit) : s === '제품' && BS.subj === 'product' ? free('fProd', '제품 (직접 입력)', '예: 핑크빛 유리 세럼 병', BS.product) : '';
@@ -218,18 +228,57 @@
         <div class="chips">${B.MODELS.map((m) => `<button class="chip ${BS.model === m.k ? 'on' : ''}" data-model="${m.k}">${m.ko}</button>`).join('')}</div>
         ${BS.model === 'video' ? `<div class="chips">${B.MOTIONS.map((m, i) => `<button class="chip ${(BS.motion || 0) === i ? 'on' : ''}" data-motion="${i}">${m[0]}</button>`).join('')}</div>` : ''}
         <div class="out" id="bOut"></div><p class="note" id="bLen"></p>
+        <details class="kowrap" ${matchMedia('(max-width:760px)').matches ? '' : 'open'}><summary>한글 번역 <small>뜻 확인용, 복사되는 건 위 영어 프롬프트예요</small></summary><div class="ko" id="bKo"></div></details>
         <div class="acts"><button class="btn go" data-act="bcp">복사하기</button><button class="btn" data-act="ball">전체 무작위</button></div>
         <div class="acts"><button class="btn" data-act="bsave">내 프롬프트로 저장</button><button class="btn" data-act="breset">프리셋으로 되돌리기</button></div>
         <p class="note">${esc((B.MODELS.find((m) => m.k === BS.model) || B.MODELS[0]).note)} 주황색은 직접 입력한 부분이에요.</p></aside></div>`;
-    const out = () => { $('#bOut').innerHTML = B.assemble(BS, true, esc); const t = B.assemble(BS, false); $('#bLen').textContent = `${t.split(/\s+/).length}단어 · ${t.length}자`; };
+    const out = () => { $('#bOut').innerHTML = B.assemble(BS, true, esc); $('#bKo').innerHTML = B.assembleKo(BS, true, esc); const t = B.assemble(BS, false); $('#bLen').textContent = `${t.split(/\s+/).length}단어 · ${t.length}자`; };
     const bind = (id, key) => { const e = document.getElementById(id); if (e) e.oninput = () => { BS[key] = e.value.trim(); out(); clearTimeout(e._t); e._t = setTimeout(saveB, 800); }; };
     bind('fOut', 'outfit'); bind('fProd', 'product'); bind('fExtra', 'extra');
     out();
   }
+  /* 내 옵션 추가·삭제: prefs.myOpts에 저장돼 드라이브로도 맞춰져요. */
+  function myOptDialog(k) {
+    const g = B.VK[k], mine = myOpts().filter((c) => c.k === k);
+    modal(`내 옵션: ${g.ko.replace(/ \(.*\)/, '')}`, `<form id="moF" class="form">
+      <label>한글 이름<input class="inp" name="ko" required maxlength="20" placeholder="예: 레트로 단발"></label>
+      <label>영어 문구 (프롬프트에 들어갈 말)<input class="inp" name="en" required maxlength="200" placeholder="${esc(g.opts[0] ? g.opts[0][1].replace('{p}', 'her') : '')}"></label>
+      <p class="note">위 칸 예시는 이 항목의 첫 옵션 문구예요. 같은 모양으로 적으면 문장이 자연스럽게 이어져요. 한글로 적어도 나노바나나는 알아들어요.</p>
+      <button class="btn go" type="submit">추가</button></form>
+      ${mine.length ? `<h4 class="mt">추가한 옵션</h4><ul class="molist">${mine.map((c) => `<li><b>${esc(c.ko)}</b><span>${esc(c.en)}</span><button type="button" class="btn sm" data-model-del="${esc(c.id)}">삭제</button></li>`).join('')}</ul>` : ''}`);
+    $('#moF').onsubmit = (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const m = S.state.prefs.myOpts || (S.state.prefs.myOpts = { items: [], dels: {} });
+      m.items.push({ id: 'o' + Date.now().toString(36), k, ko: String(f.get('ko')).trim(), en: String(f.get('en')).trim(), at: new Date().toISOString() });
+      S.state.prefs.myOptsAt = new Date().toISOString();
+      B.setCustom(myOpts()); S.save(); closeModal(); toast('옵션을 추가했어요'); builder();
+    };
+    $('#dB').querySelectorAll('[data-model-del]').forEach((b) => { b.onclick = () => {
+      const m = S.state.prefs.myOpts; m.dels[b.dataset.modelDel] = new Date().toISOString(); S.state.prefs.myOptsAt = new Date().toISOString();
+      BS.sel[k] = g.multi ? [] : null; B.setCustom(myOpts()); saveB(); closeModal(); toast('옵션을 지웠어요'); builder();
+    }; });
+  }
+  /* 옵션 설명: PC는 마우스 올리기, 폰은 길게 누르기 */
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip);
+  let tipHold = null, tipEat = false, tipAt = 0;
+  const showTip = (el) => { tip.textContent = el.dataset.tip; tip.classList.add('show'); const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), yy = r.top - h - 8; if (yy < 8) yy = r.bottom + 8; tip.style.left = x + 'px'; tip.style.top = yy + 'px'; tipAt = Date.now(); };
+  const hideTip = () => tip.classList.remove('show');
+  document.addEventListener('pointerover', (e) => { const c = e.target.closest && e.target.closest('[data-tip]'); if (c && e.pointerType === 'mouse') showTip(c); });
+  document.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('[data-tip]')) hideTip(); });
+  document.addEventListener('pointerdown', (e) => { hideTip(); tipEat = false; const c = e.target.closest && e.target.closest('[data-tip]'); if (!c || e.pointerType === 'mouse') return; clearTimeout(tipHold); tipHold = setTimeout(() => { tipEat = true; showTip(c); }, 450); });
+  ['pointerup', 'pointercancel', 'scroll'].forEach((ev) => document.addEventListener(ev, () => { clearTimeout(tipHold); if (tipEat && ev !== 'scroll') setTimeout(() => { tipEat = false; }, 500); }, true));
+  document.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(tipHold); });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-tip]')) e.preventDefault(); });
+  document.addEventListener('click', (e) => { if (tipEat) { tipEat = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  window.addEventListener('scroll', () => { if (Date.now() - tipAt > 400) hideTip(); }, { passive: true });
   function builderClick(t) {
     const y = scrollY;
     if (t.dataset.v) { const g = B.VK[t.dataset.v], i = +t.dataset.i; if (g.multi) { const a = [].concat(BS.sel[g.k] ?? []); const j = a.indexOf(i); if (j >= 0) a.splice(j, 1); else { if (a.length >= g.multi) { toast(`${g.ko.replace(/ \(.*\)/, '')}은 ${g.multi}개까지 고를 수 있어요`); return; } a.push(i); } BS.sel[g.k] = a; } else BS.sel[g.k] = BS.sel[g.k] === i ? null : i; }
     else if (t.dataset.rnd) B.random(BS, B.VK[t.dataset.rnd]);
+    else if (t.dataset.none) { const g = B.VK[t.dataset.none]; BS.sel[g.k] = g.multi ? [] : null; }
+    else if (t.dataset.more) { const k = t.dataset.more; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); builder(); window.scrollTo(0, y); return; }
+    else if (t.dataset.myopt) { myOptDialog(t.dataset.myopt); return; }
     else if (t.dataset.pre) BS = B.preset(BS, t.dataset.pre);
     else if (t.dataset.subj) BS.subj = t.dataset.subj;
     else if (t.dataset.model) BS.model = t.dataset.model;
@@ -312,7 +361,7 @@
   document.addEventListener('click', async (e) => {
     const t = e.target.closest('button, [data-act]'); if (!t) return;
     const d = t.dataset;
-    if (route().name === 'builder' && (d.v || d.rnd || d.pre || d.subj || d.model || d.motion || ['bcp', 'ball', 'breset', 'bsave'].includes(d.act))) return builderClick(t);
+    if (route().name === 'builder' && (d.v || d.rnd || d.none || d.more || d.myopt || d.pre || d.subj || d.model || d.motion || ['bcp', 'ball', 'breset', 'bsave'].includes(d.act))) return builderClick(t);
     if (d.fav) { const p = find(d.fav); p.favorite = !p.favorite; touch(p); toast(p.favorite ? '즐겨찾기에 담았어요' : '즐겨찾기에서 뺐어요'); render(); }
     else if (d.copy) { const p = find(d.copy); if (p) copy(plain(p.prompt, p.vals)); }
     else if (d.cmp) { const id = d.cmp; if (cmp.includes(id)) cmp = cmp.filter((c) => c !== id); else { if (cmp.length >= 3) { toast('비교는 3개까지 담을 수 있어요'); return; } cmp.push(id); } if (dlg.open) { cmp.length ? showCmp() : closeModal(); } render(); }
@@ -340,7 +389,7 @@
     else if (r.name === 'settings') settings();
     else gallery(r);
   }
-  S.onChange((kind) => { if (kind === 'status') renderNav(); if (kind === 'data') render(); if (kind === 'quota') toast('기기 저장 공간이 부족해요. 결과 이미지를 줄이거나 백업 후 정리해 주세요.'); });
+  S.onChange((kind) => { if (kind === 'status') renderNav(); if (kind === 'data') { B.setCustom(myOpts()); render(); } if (kind === 'quota') toast('기기 저장 공간이 부족해요. 결과 이미지를 줄이거나 백업 후 정리해 주세요.'); });
   window.addEventListener('hashchange', () => { render(); });
   applyTheme(); render();
   S.syncNow(false);
