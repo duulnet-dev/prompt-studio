@@ -173,6 +173,12 @@
     hair: '긴 웨이브', face: '자연스러운 미소', makeup: '화보 메이크업', wear: '페미닌', pose: '머리 넘기기', place: '호텔 로비', shot: '미디엄샷', angle: '눈높이', frame: '중앙 대칭',
     lens: '85mm 인물', light: '소프트박스 스튜디오', color: '베이지 모노톤', mood: ['고급스러운', '우아한'], real: ['선명한 디테일'], avoid: ['CGI 느낌', '어색한 손'], ratio: '4:5 인스타 피드',
     outfit: '아이보리 실크 블라우스와 블랙 와이드 슬랙스' };
+  // 핀터레스트·배경화면에서 손이 가는 이미지: 세로 9:16, 내려다보는 아찔한 구도, 인물 크게, 디테일 빽빽하게
+  S.PRESETS['핀터레스트 클릭형'] = { subj: 'person', style: '패션 화보', gender: '여성', age: '20대 초반', look: '한국인', visual: '연예인급 미모', body: '모델 체형', concept: '배우 화보',
+    hair: '긴 웨이브', face: '자연스러운 미소', makeup: '화보 메이크업', pose: '머리 넘기기', shot: '전신샷', angle: '하이앵글',
+    lens: '24mm 광각', color: '비비드', real: ['선명한 디테일'], avoid: ['글자', '로고·워터마크'], ratio: '9:16 스토리·릴스',
+    outfit: '바람에 날리는 흰 시폰 원피스',
+    extra: 'standing on a glass skywalk high above a breathtaking city or canyon, dramatic vertigo-inducing top-down perspective, subject large and dominant in the frame, dense intricate background detail, glowing golden-hour light, idealized stunning beauty, thumb-stopping Pinterest wallpaper' };
   S.PRESETS['반려동물'] = { subj: 'animal', style: '사실적인 사진', species: '말티즈', fur: '흰색', apose: '고개 갸웃', acc: '리본', place: '아파트 실내',
     shot: '바스트샷', angle: '눈높이', lens: '85mm 인물', light: '창가 자연광', color: '파스텔', mood: ['따뜻하고 편안한'], real: ['털 질감'], ratio: '4:5 인스타 피드' };
 

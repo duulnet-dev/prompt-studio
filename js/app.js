@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.5.2';
+  const APP_VERSION = '1.6.0';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -20,8 +20,8 @@
   if (!st.prompts.length && !st.prefs.seeded) {
     st.prompts = DATA.map((d) => ({
       id: d.id, title: d.ko, en: d.en || '', category: d.cat, prompt: d.prompt, desc: d.desc || '',
-      model: d.cat === '시네마' ? 'video' : 'nano', tags: d.tags || [], folder: '', favorite: false,
-      images: ['img/' + d.id + '.jpg'], versions: [], vals: {}, builtin: true,
+      model: d.cat === '시네마' ? 'video' : 'gpt', tags: d.tags || [], folder: '', favorite: false,
+      images: d.noimg ? [] : ['img/' + d.id + '.jpg'], versions: [], vals: {}, builtin: true,
       createdAt: SEED_AT, updatedAt: SEED_AT,
     }));
     st.prefs.seeded = true; S.save();
@@ -31,17 +31,22 @@
     let n = 0; const tombs = S.state.tombs || {};
     DATA.forEach((d) => {
       if (tombs[d.id]) return;
-      const p = S.state.prompts.find((x) => x.id === d.id), img = 'img/' + d.id + '.jpg';
+      const p = S.state.prompts.find((x) => x.id === d.id), img = d.noimg ? null : 'img/' + d.id + '.jpg';
       if (!p) {
         S.state.prompts.push({ id: d.id, title: d.ko, en: d.en || '', category: d.cat, prompt: d.prompt, desc: d.desc || '',
-          model: d.cat === '시네마' ? 'video' : 'nano', tags: d.tags || [], folder: '', favorite: false, images: [img],
+          model: d.cat === '시네마' ? 'video' : 'gpt', tags: d.tags || [], folder: '', favorite: false, images: img ? [img] : [],
           versions: [], vals: {}, builtin: true, createdAt: now(), updatedAt: now() }); n++; return;
       }
       if (!p.builtin || (p.versions || []).length || p.prompt === d.prompt) return;
       Object.assign(p, { title: d.ko, en: d.en || '', category: d.cat, prompt: d.prompt, desc: d.desc || '', tags: d.tags || [] });
       const mine = (p.images || []).filter((u) => !/^img\//.test(u));
-      p.images = mine.concat(img); p.updatedAt = now(); n++;
+      p.images = img ? mine.concat(img) : mine; p.updatedAt = now(); n++;
     });
+    /* v1.6: 기본 모델을 GPT 이미지로. 손대지 않은 기본 샘플의 나노바나나 표시를 GPT로 한 번만 바꿔요. */
+    if (!S.state.prefs.gptDefault) {
+      S.state.prompts.forEach((p) => { if (p.builtin && p.model === 'nano' && !(p.versions || []).length) p.model = 'gpt'; });
+      S.state.prefs.gptDefault = true; n++;
+    }
     if (n) S.save();
   })();
   const all = () => S.state.prompts;
@@ -49,7 +54,7 @@
   function touch(p) { p.updatedAt = now(); S.save(); }
   function newId() { const n = all().filter((p) => /^MY-\d+$/.test(p.id)).reduce((m, p) => Math.max(m, +p.id.slice(3)), 0) + 1; return 'MY-' + String(n).padStart(3, '0'); }
   function addPrompt(o) {
-    const p = Object.assign({ id: newId(), title: '제목 없는 프롬프트', en: '', category: CATS[0], prompt: '', desc: '', model: 'nano', tags: [], folder: '', favorite: false, images: [], versions: [], vals: {}, createdAt: now(), updatedAt: now() }, o);
+    const p = Object.assign({ id: newId(), title: '제목 없는 프롬프트', en: '', category: CATS[0], prompt: '', desc: '', model: 'gpt', tags: [], folder: '', favorite: false, images: [], versions: [], vals: {}, createdAt: now(), updatedAt: now() }, o);
     all().push(p); S.save(); return p;
   }
   function removePrompt(id) { S.state.prompts = all().filter((p) => p.id !== id); S.state.tombs[id] = now(); S.save(); }
@@ -60,8 +65,8 @@
   let cat = '전체', q = '', cmp = [];
   const toastEl = $('#toast');
   function toast(t) { toastEl.textContent = t; toastEl.classList.add('show'); clearTimeout(toastEl._t); toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2000); }
-  async function copy(t) {
-    try { await navigator.clipboard.writeText(t); toast('프롬프트를 복사했어요'); }
+  async function copy(t, msg) {
+    try { await navigator.clipboard.writeText(t); toast(msg || '프롬프트를 복사했어요'); }
     catch (_) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); toast(ok ? '프롬프트를 복사했어요' : '복사가 막혀 있어요. 직접 선택해 주세요'); }
   }
   function thumb(p, cls) {
@@ -159,6 +164,18 @@
 
   /* ---------- 상세 ---------- */
   const AI = [['ChatGPT', 'https://chatgpt.com/'], ['Gemini', 'https://gemini.google.com/app'], ['Midjourney', 'https://www.midjourney.com/imagine'], ['Higgsfield', 'https://higgsfield.ai/'], ['Magnific', 'https://magnific.ai/']];
+  /* 모델별로 다듬기: GPT는 비율 문장 + 글자 금지, 나노바나나는 미모·임팩트 과장 문구를 더해 약점을 메우고, 미드저니는 --ar/--no로 바꿔요. */
+  const RATIO = /\b(9:16|16:9|4:5|5:4|3:4|4:3|2:3|3:2|1:1|21:9)\b/;
+  const RATIO_WORD = { '9:16': 'tall vertical 9:16', '16:9': 'wide horizontal 16:9', '4:5': 'vertical 4:5', '5:4': 'horizontal 5:4', '3:4': 'vertical 3:4', '4:3': 'horizontal 4:3', '2:3': 'vertical 2:3', '3:2': 'horizontal 3:2', '1:1': 'square 1:1', '21:9': 'ultra-wide 21:9' };
+  function forModel(txt, m) {
+    const t = txt.trim().replace(/\s+/g, ' '), r = (t.match(RATIO) || [])[1], hasText = /infographic|typograph|title|caption|label|poster|text in korean|korean text|lettering/i.test(t);
+    const noTxt = hasText ? '' : ' No text, no letters, no signs, no watermark.';
+    const lead = /^(create|generate|make|draw|design)\b/i.test(t);
+    if (m === 'gpt') return lead ? t.replace(/\.?$/, '.') + noTxt : (r ? `Create a ${RATIO_WORD[r]} image. ` : 'Create an image. ') + t.replace(/\.?$/, '.') + noTxt;
+    if (m === 'nano') return (r && !lead ? `Generate a ${RATIO_WORD[r]} image. ` : '') + t.replace(/\.?$/, '.') + ' Make it stunning: idealized editorial-level beauty, flawless striking features, high visual impact, rich vivid colors, dense intricate detail, magazine-cover quality.' + noTxt;
+    if (m === 'mj') { const body = t.replace(/,?\s*\b(9:16|16:9|4:5|5:4|3:4|4:3|2:3|3:2|1:1|21:9)\b(\s*(aspect ratio|ratio))?/g, '').replace(/,?\s*\b4K\b/gi, '').replace(/[\s,.]+$/, ''); return `${body}, ultra detailed${r ? ' --ar ' + r : ''}${hasText ? '' : ' --no text, letters, watermark'}`; }
+    return t;
+  }
   const aiLinks = () => `<div class="ailinks"><span>바로 열기</span>${AI.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>`;
   /* 결과 이미지 넣기 (파일 선택, Ctrl+V 붙여 넣기 같이 써요) */
   function addResultImage(p, f) { shrink(f, 900, (url) => { p.images = [url].concat(p.images || []).slice(0, 8); touch(p); toast('결과 이미지를 추가했어요'); detail(p.id); }); }
@@ -176,7 +193,7 @@
   const FACE_TXT = '첨부한 사진 속 인물과 같은 사람이 나오게 해 줘. 얼굴 생김새, 이목구비, 피부톤, 헤어는 사진과 똑같이 유지하고, 옷차림·포즈·장소·조명은 아래 프롬프트대로 그려 줘.';
   const REF_TXT = '첨부한 사진을 참고해서 만들어 줘. 인물의 얼굴 느낌, 헤어, 분위기, 조명, 색감, 구도를 사진과 최대한 비슷하게 살리고, 아래 프롬프트 내용대로 그려 줘.';
   const REV_TXT = '첨부한 사진을 그대로 다시 만들 수 있도록 아주 자세한 영어 이미지 생성 프롬프트를 써 줘. 인물(나이대, 얼굴 생김새, 헤어, 메이크업, 표정), 의상, 포즈, 장소와 배경, 조명의 방향과 색, 카메라 렌즈와 구도, 색감과 화풍을 모두 넣어서 한 문단으로 써 줘. 그 아래에 한국어 설명도 짧게 붙여 줘.';
-  const GEM = 'https://gemini.google.com/app';
+  const GEM = 'https://gemini.google.com/app', GPT = 'https://chatgpt.com/';
   function pngOf(src) {
     return fetch(src).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bm) => new Promise((ok) => {
       const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); c.toBlob(ok, 'image/png');
@@ -218,8 +235,9 @@
         ${sl.length ? `<div class="slots">${sl.map((s) => { const raw = (p.valsIn || {})[s.k] ?? p.vals[s.k] ?? ''; return `<label for="s_${esc(s.k)}">${esc(s.k)}</label><div><input class="inp ${raw ? 'hot' : ''}" id="s_${esc(s.k)}" data-slot="${esc(s.k)}" placeholder="${esc(s.v)}" value="${esc(raw)}"><small class="trh" data-h="${esc(s.k)}"></small></div>`; }).join('')}</div>
           <p class="note">칸에 한글로 쓰면 영어로 바꿔서 프롬프트에 넣어요. 영어로 쓰면 아래에 한글 뜻을 보여 줘요.</p>` : ''}
         <div class="acts"><button class="btn go" data-act="cp">프롬프트 복사</button><button class="btn" data-act="rs">기본값으로 되돌리기</button></div>
+        <div class="acts mcp"><span>모델에 맞춰 복사</span><button class="btn" data-mcp="gpt">GPT용</button><button class="btn" data-mcp="nano">나노바나나용</button><button class="btn" data-mcp="mj">미드저니용</button></div>
         <div class="acts"><button class="btn" data-act="withimg" title="① 대표 사진 복사 → ② 참고 문장 + 프롬프트 복사">📎 사진과 함께 쓰기</button><button class="btn" data-act="rev" title="사진을 보고 프롬프트를 써 달라는 문장을 복사하고 Gemini를 열어요">🔍 사진에서 프롬프트 뽑기</button></div>
-        <p class="note"><b>사진과 함께 쓰기</b>: 한 번 누르면 사진이 복사되고 Gemini가 열려요. Gemini에 Ctrl+V로 사진을 붙인 뒤, 버튼을 한 번 더 누르면 프롬프트가 복사돼요. <b>사진에서 프롬프트 뽑기</b>: 문장을 복사하고 Gemini를 열어요. 원하는 사진을 Gemini에 올리고 문장을 붙여 넣으세요.</p>
+        <p class="note"><b>사진과 함께 쓰기</b>: 한 번 누르면 사진이 복사되고 ChatGPT가 열려요. ChatGPT에 Ctrl+V로 사진을 붙인 뒤, 버튼을 한 번 더 누르면 프롬프트가 복사돼요. <b>사진에서 프롬프트 뽑기</b>: 문장을 복사하고 Gemini를 열어요. 원하는 사진을 Gemini에 올리고 문장을 붙여 넣으세요.</p>
         ${aiLinks()}
         <p class="note">${esc((B.MODELS.find((m) => m.k === p.model) || B.MODELS[0]).note)}</p></div>
       ${sim.length ? `<div class="box"><h3>비슷한 스타일</h3><div class="sim">${sim.map((y) => `<a href="#/p/${encodeURIComponent(y.id)}">${thumb(y)}<span>${esc(y.title)}</span></a>`).join('')}</div></div>` : ''}
@@ -256,13 +274,14 @@
       }, 600);
     }; });
     $('[data-act=cp]').onclick = () => copy(plain(p.prompt, p.vals));
+    $$('[data-mcp]').forEach((b) => { b.onclick = () => copy(forModel(plain(p.prompt, p.vals), b.dataset.mcp), b.textContent + ' 프롬프트를 복사했어요'); });
     const wb = $('[data-act=withimg]'); let step = 0;
     wb.onclick = () => {
       const src = (p.refs || [])[0] || (p.images || [])[0];
       if (step === 0 && src) {
-        copyImg(src).then(() => toast('① 사진을 복사했어요. Gemini에 Ctrl+V 하고 버튼을 한 번 더 누르세요'))
-          .catch(() => toast('사진 복사가 안 되는 브라우저예요. 사진을 Gemini로 끌어다 놓으세요'));
-        window.open(GEM, 'pw-gemini'); step = 1; wb.textContent = '② 프롬프트 복사하기'; wb.classList.add('go'); return;
+        copyImg(src).then(() => toast('① 사진을 복사했어요. ChatGPT에 Ctrl+V 하고 버튼을 한 번 더 누르세요'))
+          .catch(() => toast('사진 복사가 안 되는 브라우저예요. 사진을 ChatGPT로 끌어다 놓으세요'));
+        window.open(GPT, 'pw-chatgpt'); step = 1; wb.textContent = '② 프롬프트 복사하기'; wb.classList.add('go'); return;
       }
       copy(((p.refs || []).length ? FACE_TXT : REF_TXT) + '\n\n' + plain(p.prompt, p.vals)); step = 0; wb.textContent = '📎 사진과 함께 쓰기'; wb.classList.remove('go');
     };
@@ -287,7 +306,7 @@
   const closeModal = () => (dlg.close ? dlg.close() : dlg.removeAttribute('open'));
   $('#dX').onclick = closeModal;
   function editor(p) {
-    const isNew = !p; p = p || { title: '', category: cat !== '전체' ? cat : CATS[0], prompt: '', desc: '', model: 'nano', tags: [], folder: route().name === 'folder' ? route().arg : '' };
+    const isNew = !p; p = p || { title: '', category: cat !== '전체' ? cat : CATS[0], prompt: '', desc: '', model: 'gpt', tags: [], folder: route().name === 'folder' ? route().arg : '' };
     modal(isNew ? '새 프롬프트' : '프롬프트 편집', `<form class="form" id="fEd">
       <div class="two"><label>제목 (한글)<input class="inp" name="title" required value="${esc(p.title)}" placeholder="예: 베이지 미니멀 룩"></label>
         <label>제목 (영어)<input class="inp" name="en" value="${esc(p.en || '')}" placeholder="예: Beige Minimal Look"></label></div>

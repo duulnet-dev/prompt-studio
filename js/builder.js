@@ -12,16 +12,16 @@
 
   // 모델별 출력 형식
   const MODELS = [
+    { k: 'gpt', ko: 'GPT 이미지', note: 'ChatGPT에 붙여 넣으세요. 과장된 아름다움과 임팩트는 GPT가 가장 잘 살려요.' },
     { k: 'nano', ko: '나노바나나', note: 'Gemini에 붙여 넣으세요. 문장형이 가장 잘 맞아요.' },
     { k: 'mj', ko: '미드저니', note: '키워드형 + --ar 비율 + --no 제외 단어로 바꿔 드려요.' },
-    { k: 'gpt', ko: 'GPT 이미지', note: 'ChatGPT에 붙여 넣으세요. 문장형으로 나와요.' },
     { k: 'video', ko: '영상(힉스필드)', note: '장면 설명 뒤에 카메라 움직임을 붙여 드려요.' },
   ];
 
-  function blankB() { return { subj: 'person', sel: {}, outfit: '', product: '', extra: '', model: 'nano', motion: 0, preset: '' }; }
+  function blankB() { return { subj: 'person', sel: {}, outfit: '', product: '', extra: '', model: 'gpt', motion: 0, preset: '' }; }
   function preset(B, name) {
     const p = PRESETS[name]; if (!p) return B;
-    const nb = Object.assign(blankB(), { subj: p.subj, outfit: p.outfit || '', product: p.product || '', model: B.model || 'nano', preset: name });
+    const nb = Object.assign(blankB(), { subj: p.subj, outfit: p.outfit || '', product: p.product || '', extra: p.extra || '', model: B.model || 'gpt', preset: name });
     VARS.forEach((g) => {
       const v = p[g.k]; if (v == null) return;
       const idx = [].concat(v).map((l) => g.opts.findIndex((o) => o[0] === l)).filter((i) => i >= 0);
