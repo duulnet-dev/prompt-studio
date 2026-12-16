@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.5.1';
+  const APP_VERSION = '1.5.2';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -194,7 +194,7 @@
     $('#main').innerHTML = `<button class="btn back" data-act="back">← 갤러리로</button>
     <div class="detail"><div class="col">
       <div class="big">${thumb(p)}</div>
-      <div class="thumbs">${imgs.map((src, i) => `<button class="tb ${i === 0 ? 'on' : ''}" data-main="${i}" aria-label="${i + 1}번째 결과를 대표로"><img src="${esc(src)}" alt=""></button>`).join('')}
+      <div class="thumbs">${imgs.map((src, i) => `<div class="tb res ${i === 0 ? 'on' : ''}"><button class="tbm" data-main="${i}" aria-label="${i + 1}번째 결과를 대표로"><img src="${esc(src)}" alt=""></button><button class="x" data-delimg="${i}" aria-label="${i + 1}번째 결과 이미지 삭제" title="삭제">×</button></div>`).join('')}
         <label class="tb add" id="resZone"><b>＋</b>결과 추가<small>끌어다 놓기·Ctrl+V도 돼요</small><input type="file" accept="image/*" id="upImg" hidden></label></div>
       ${imgs.length ? '<p class="note">작은 사진을 누르면 대표 이미지가 바뀌어요.</p>' : ''}
       <div class="box refbox" id="refZone"><h3>참고 사진 <small>얼굴·스타일을 따라 할 사진 (끌어다 놓기 가능)</small></h3>
@@ -275,6 +275,7 @@
     mainEl.ondragover = (e) => { if (route().name === 'p') { e.preventDefault(); mainEl.classList.add('dropping'); } };
     mainEl.ondragleave = (e) => { if (e.target === mainEl) mainEl.classList.remove('dropping'); };
     mainEl.ondrop = async (e) => { if (route().name !== 'p') return; e.preventDefault(); mainEl.classList.remove('dropping'); const f = await dropImage(e.dataTransfer); if (f) addResultImage(p, f); };
+    $$('[data-delimg]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); if (!confirm('이 결과 이미지를 지울까요?')) return; p.images.splice(+b.dataset.delimg, 1); touch(p); toast('결과 이미지를 지웠어요'); detail(id); });
     $$('[data-main]').forEach((b) => b.onclick = () => { const i = +b.dataset.main; const im = p.images.splice(i, 1)[0]; p.images.unshift(im); touch(p); detail(id); });
     $$('[data-restore]').forEach((b) => b.onclick = () => { const v = p.versions[+b.dataset.restore]; p.versions.push({ at: now(), prompt: p.prompt }); p.prompt = v.prompt; touch(p); toast('그 버전으로 되돌렸어요'); detail(id); });
     window.scrollTo(0, 0);
