@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.5.1';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -133,7 +133,7 @@
   function gallery(r) {
     const base = listFor(r);
     let L = cat === '전체' ? base : base.filter((p) => p.category === cat);
-    if (q) { const s = q.toLowerCase(); L = L.filter((p) => [p.title, p.en, p.category, p.desc, p.folder, plain(p.prompt), (p.tags || []).join(' ')].join(' ').toLowerCase().includes(s)); }
+    if (q) { const s = q.toLowerCase(); L = L.filter((p) => [p.title, p.en, p.category, p.desc, p.descEn, p.folder, plain(p.prompt), plain(p.promptKo), (p.tags || []).join(' '), (p.tagsEn || []).join(' ')].join(' ').toLowerCase().includes(s)); }
     L.sort((a, b) => (b.favorite - a.favorite) || (a.builtin === b.builtin ? (b.updatedAt || '').localeCompare(a.updatedAt || '') : a.builtin ? 1 : -1));
     const title = { all: '전체 프롬프트', mine: '내 프롬프트', fav: '즐겨찾기', folder: '폴더 · ' + r.arg }[r.name] || '전체 프롬프트';
     const cs = ['전체', ...cats().filter((c) => base.some((p) => p.category === c))];
@@ -229,6 +229,7 @@
     const updKo = () => { clearTimeout(tk); tk = setTimeout(async () => {
       const box = $('#pKo'); if (!live(box)) return;
       const txt = plain(p.prompt, p.vals), ko = TR.hasKo(txt);
+      if (!ko && p.promptKo && !Object.keys(p.vals || {}).length) { $('#pKoT').textContent = '한글 프롬프트'; box.textContent = plain(p.promptKo); return; }
       $('#pKoT').textContent = ko ? '영어 번역' : '한국어 번역';
       try { const r = await TR.tr(txt, ko ? 'ko' : 'en', ko ? 'en' : 'ko'); if (live(box)) box.textContent = r; } catch (err) { if (live(box)) box.textContent = err.message; }
     }, 400); };
@@ -287,16 +288,20 @@
   function editor(p) {
     const isNew = !p; p = p || { title: '', category: cat !== '전체' ? cat : CATS[0], prompt: '', desc: '', model: 'nano', tags: [], folder: route().name === 'folder' ? route().arg : '' };
     modal(isNew ? '새 프롬프트' : '프롬프트 편집', `<form class="form" id="fEd">
-      <label>제목<input class="inp" name="title" required value="${esc(p.title)}" placeholder="예: 베이지 미니멀 룩"></label>
+      <div class="two"><label>제목 (한글)<input class="inp" name="title" required value="${esc(p.title)}" placeholder="예: 베이지 미니멀 룩"></label>
+        <label>제목 (영어)<input class="inp" name="en" value="${esc(p.en || '')}" placeholder="예: Beige Minimal Look"></label></div>
       <div class="two"><label>카테고리<input class="inp" name="category" list="catList" value="${esc(p.category)}"></label>
         <label>폴더 (선택)<input class="inp" name="folder" list="folList" value="${esc(p.folder)}" placeholder="예: 월넷 배경화면"></label></div>
       <datalist id="catList">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <datalist id="folList">${folders().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <label>쓰는 모델<select class="inp" name="model">${B.MODELS.map((m) => `<option value="${m.k}" ${m.k === p.model ? 'selected' : ''}>${m.ko}</option>`).join('')}</select></label>
-      <label>프롬프트<textarea class="inp" name="prompt" required placeholder="한글로 써도 저장할 때 영어로 바꿔 줘요. 바꿔 쓸 부분은 [[주제]] 또는 [[의상:beige knit]]처럼 적으면 입력칸이 생겨요">${esc(p.prompt)}</textarea></label>
-      <div class="trbox"><b id="edTrT">번역</b><div id="edTr" class="ko">프롬프트를 쓰면 여기에 번역이 나와요.</div><button type="button" class="btn sm" id="edSwap" hidden>번역문으로 바꾸기</button></div>
-      <label>설명 (선택)<input class="inp" name="desc" value="${esc(p.desc)}"></label>
-      <label>태그 (쉼표로 구분)<input class="inp" name="tags" value="${esc((p.tags || []).join(', '))}" placeholder="미니멀, 베이지"></label>
+      <label>영어 프롬프트 <small>AI에 넣는 프롬프트</small><textarea class="inp" name="prompt" required placeholder="바꿔 쓸 부분은 [[의상:beige knit]]처럼 적으면 입력칸이 생겨요">${esc(p.prompt)}</textarea></label>
+      <label>한글 프롬프트 <small>어느 쪽에 써도 다른 쪽이 자동으로 바뀌어요</small><textarea class="inp" name="promptKo" placeholder="예: [[인물:20대 한국 여성]]이 카페 창가에 앉아 있는 따뜻한 사진">${esc(p.promptKo || '')}</textarea></label>
+      <div class="two"><label>설명 (한글)<input class="inp" name="desc" value="${esc(p.desc)}"></label>
+        <label>설명 (영어)<input class="inp" name="descEn" value="${esc(p.descEn || '')}"></label></div>
+      <div class="two"><label>태그 (한글, 쉼표로 구분)<input class="inp" name="tags" value="${esc((p.tags || []).join(', '))}" placeholder="미니멀, 베이지"></label>
+        <label>태그 (영어)<input class="inp" name="tagsEn" value="${esc((p.tagsEn || []).join(', '))}" placeholder="minimal, beige"></label></div>
+      <p class="note" id="trSt">한글이나 영어 중 한쪽만 쓰면 나머지는 자동으로 번역돼요.</p>
       <div class="two">
         <div><div class="lab">참고 사진 <small>얼굴·스타일을 따라 할 사진</small></div><div class="dz" id="dzRef"><input type="file" accept="image/*" hidden><div class="dzin"></div></div></div>
         ${isNew ? '<div><div class="lab">결과 이미지 <small>만든 그림 (선택)</small></div><div class="dz" id="dzRes"><input type="file" accept="image/*" hidden><div class="dzin"></div></div></div>' : ''}</div>
@@ -321,29 +326,44 @@
       msg.textContent = 'Gemini가 사진을 보고 있어요… (10초쯤 걸려요)'; $('#aiFill').disabled = true;
       try {
         const o = await GAI.extract(src, cats());
-        fm.prompt.value = o.prompt; if (!fm.title.value.trim()) fm.title.value = o.title;
+        fm.prompt.value = o.prompt; if (o.ko) fm.promptKo.value = o.ko; if (!fm.title.value.trim()) fm.title.value = o.title; if (o.en && !fm.en.value.trim()) fm.en.value = o.en;
         if (!fm.desc.value.trim()) fm.desc.value = o.desc; if (!fm.tags.value.trim()) fm.tags.value = o.tags.join(', ');
         if (o.category && cats().includes(o.category) && isNew) fm.category.value = o.category;
         msg.textContent = '채웠어요. 한국어 뜻: ' + o.ko;
       } catch (err) { msg.textContent = err.message; }
       $('#aiFill').disabled = false;
     };
-    const ta = $('#fEd [name=prompt]'); let edT = null, edOut = '';
-    const edTr = () => { clearTimeout(edT); edT = setTimeout(async () => {
-      const v = ta.value.trim(), box = $('#edTr'); if (!box) return;
-      if (!v) { box.textContent = '프롬프트를 쓰면 여기에 번역이 나와요.'; $('#edSwap').hidden = true; return; }
-      const ko = TR.hasKo(plain(v)); $('#edTrT').textContent = ko ? '영어로 (저장할 때 이렇게 바뀌어요)' : '한국어 뜻';
-      try { edOut = await TR.trPrompt(v, ko ? 'ko' : 'en', ko ? 'en' : 'ko'); if (document.contains(box)) { box.textContent = plain(edOut); $('#edSwap').hidden = false; } } catch (err) { box.textContent = err.message; }
-    }, 700); };
-    ta.addEventListener('input', edTr); if (ta.value) edTr();
-    $('#edSwap').onclick = () => { if (edOut) { ta.value = edOut; edTr(); } };
+    /* 영어 칸 ↔ 한글 칸 자동 번역 */
+    const F = $('#fEd'), st = (t) => { const e = $('#trSt'); if (e) e.textContent = t; };
+    const tagTr = async (v, f, t) => (await TR.tr(v.split(/[,，、]/).map((x) => x.trim()).filter(Boolean).join(', '), f, t)).split(/[,，、]/).map((x) => x.trim()).filter(Boolean).join(', ');
+    const lineTr = (v, f, t) => TR.tr(v, f, t);
+    let pending = 0;
+    const pair = (en, ko, fn) => {
+      let tm = null;
+      const go = (src, dst, from, to, wait) => { clearTimeout(tm); tm = setTimeout(async () => {
+        const v = src.value.trim(); if (!v) { dst.value = ''; return; }
+        pending++; st('번역하는 중…');
+        try { const r = await fn(v, from, to); if (src.value.trim() === v && document.contains(dst)) dst.value = r; } catch (err) { st(err.message); }
+        pending--; if (!pending) st('한글이나 영어 중 한쪽만 쓰면 나머지는 자동으로 번역돼요.');
+      }, wait); };
+      en.addEventListener('input', () => go(en, ko, TR.hasKo(plain(en.value)) ? 'ko' : 'en', 'ko', 700));
+      ko.addEventListener('input', () => go(ko, en, 'ko', 'en', 700));
+      if (en.value.trim() && !ko.value.trim()) go(en, ko, 'en', 'ko', 0);
+      else if (ko.value.trim() && !en.value.trim()) go(ko, en, 'ko', 'en', 0);
+    };
+    pair(F.prompt, F.promptKo, (v, f, t) => TR.trPrompt(v, f, t));
+    pair(F.en, F.title, lineTr);
+    pair(F.descEn, F.desc, lineTr);
+    pair(F.tagsEn, F.tags, tagTr);
     $('#fEd').onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
       let pr = fd.get('prompt'), prKo = '';
       if (TR.hasKo(plain(pr))) { try { prKo = pr; pr = await TR.trPrompt(pr, 'ko', 'en'); } catch (_) { toast('번역을 못 해서 한글 그대로 저장했어요'); pr = prKo; prKo = ''; } }
       fd.set('prompt', pr);
-      const v = { title: fd.get('title').trim(), category: fd.get('category').trim() || CATS[0], folder: fd.get('folder').trim(), model: fd.get('model'), prompt: fd.get('prompt'), desc: fd.get('desc').trim(), tags: String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean) };
-      v.refs = refs; if (prKo) v.promptKo = prKo;
+      const list = (x) => String(x || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const v = { title: fd.get('title').trim(), en: String(fd.get('en') || '').trim(), category: fd.get('category').trim() || CATS[0], folder: fd.get('folder').trim(), model: fd.get('model'), prompt: fd.get('prompt'), desc: fd.get('desc').trim(), tags: list(fd.get('tags')),
+        promptKo: String(fd.get('promptKo') || '').trim() || prKo, descEn: String(fd.get('descEn') || '').trim(), tagsEn: list(fd.get('tagsEn')) };
+      v.refs = refs;
       if (isNew) {
         const n = addPrompt(Object.assign(v, { images: resImg ? [resImg] : [] })); closeModal(); toast('저장했어요'); location.hash = '#/p/' + n.id;
       } else {
