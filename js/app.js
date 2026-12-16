@@ -1,6 +1,6 @@
 /* 월넷 프롬프트 스튜디오 v1 (클로드판) 화면 */
 (function () {
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.5.0';
   const { CATS, DATA } = window.SEED;
   const S = window.Storage2, B = window.Builder;
   const SEED_AT = '2026-12-15T00:00:00.000Z';
@@ -214,8 +214,9 @@
           <button class="btn" data-edit="${esc(p.id)}">편집</button><button class="btn" data-del="${esc(p.id)}">삭제</button></div></div>
       <div class="box"><h3>프롬프트 <small>주황색 부분은 아래 칸에서 바꿀 수 있어요</small></h3>
         <div class="out" id="pOut">${hi(p.prompt, p.vals)}</div>
-        ${sl.length ? `<div class="slots">${sl.map((s) => `<label for="s_${esc(s.k)}">${esc(s.k)}</label><input class="inp ${p.vals[s.k] ? 'hot' : ''}" id="s_${esc(s.k)}" data-slot="${esc(s.k)}" placeholder="${esc(s.v)}" value="${esc(p.vals[s.k] || '')}">`).join('')}</div>
-          <p class="note">나노바나나(Gemini)는 한국어도 알아들어요. 미드저니는 영어로 적어 주세요.</p>` : ''}
+        <details class="kowrap" open><summary id="pKoT">한국어 번역</summary><div class="ko" id="pKo">번역하는 중…</div></details>
+        ${sl.length ? `<div class="slots">${sl.map((s) => { const raw = (p.valsIn || {})[s.k] ?? p.vals[s.k] ?? ''; return `<label for="s_${esc(s.k)}">${esc(s.k)}</label><div><input class="inp ${raw ? 'hot' : ''}" id="s_${esc(s.k)}" data-slot="${esc(s.k)}" placeholder="${esc(s.v)}" value="${esc(raw)}"><small class="trh" data-h="${esc(s.k)}"></small></div>`; }).join('')}</div>
+          <p class="note">칸에 한글로 쓰면 영어로 바꿔서 프롬프트에 넣어요. 영어로 쓰면 아래에 한글 뜻을 보여 줘요.</p>` : ''}
         <div class="acts"><button class="btn go" data-act="cp">프롬프트 복사</button><button class="btn" data-act="rs">기본값으로 되돌리기</button></div>
         <div class="acts"><button class="btn" data-act="withimg" title="① 대표 사진 복사 → ② 참고 문장 + 프롬프트 복사">📎 사진과 함께 쓰기</button><button class="btn" data-act="rev" title="사진을 보고 프롬프트를 써 달라는 문장을 복사하고 Gemini를 열어요">🔍 사진에서 프롬프트 뽑기</button></div>
         <p class="note"><b>사진과 함께 쓰기</b>: 한 번 누르면 사진이 복사되고 Gemini가 열려요. Gemini에 Ctrl+V로 사진을 붙인 뒤, 버튼을 한 번 더 누르면 프롬프트가 복사돼요. <b>사진에서 프롬프트 뽑기</b>: 문장을 복사하고 Gemini를 열어요. 원하는 사진을 Gemini에 올리고 문장을 붙여 넣으세요.</p>
@@ -223,11 +224,36 @@
         <p class="note">${esc((B.MODELS.find((m) => m.k === p.model) || B.MODELS[0]).note)}</p></div>
       ${sim.length ? `<div class="box"><h3>비슷한 스타일</h3><div class="sim">${sim.map((y) => `<a href="#/p/${encodeURIComponent(y.id)}">${thumb(y)}<span>${esc(y.title)}</span></a>`).join('')}</div></div>` : ''}
     </div></div>`;
-    let t = null;
-    $$('[data-slot]').forEach((i) => i.oninput = () => {
-      p.vals[i.dataset.slot] = i.value.trim(); i.classList.toggle('hot', !!i.value.trim());
+    let t = null, tk = null;
+    const live = (el) => el && document.contains(el);
+    const updKo = () => { clearTimeout(tk); tk = setTimeout(async () => {
+      const box = $('#pKo'); if (!live(box)) return;
+      const txt = plain(p.prompt, p.vals), ko = TR.hasKo(txt);
+      $('#pKoT').textContent = ko ? '영어 번역' : '한국어 번역';
+      try { const r = await TR.tr(txt, ko ? 'ko' : 'en', ko ? 'en' : 'ko'); if (live(box)) box.textContent = r; } catch (err) { if (live(box)) box.textContent = err.message; }
+    }, 400); };
+    const hint = async (k) => {
+      const h = document.querySelector(`[data-h="${CSS.escape(k)}"]`); if (!h) return;
+      const s0 = sl.find((x) => x.k === k), raw = (p.valsIn || {})[k] ?? p.vals[k] ?? '';
+      try {
+        if (raw && TR.hasKo(raw)) { if (live(h)) h.textContent = '→ 영어로 넣음: ' + (p.vals[k] || '번역 중…'); }
+        else { const src = raw || (s0 && s0.v) || ''; if (!src) { h.textContent = ''; return; } const r = await TR.tr(src, 'en', 'ko'); if (live(h)) h.textContent = (raw ? '뜻: ' : '기본값 뜻: ') + r; }
+      } catch (_) { if (live(h)) h.textContent = ''; }
+    };
+    sl.forEach((x) => hint(x.k)); updKo();
+    $$('[data-slot]').forEach((i) => { let ti = null; i.oninput = () => {
+      const k = i.dataset.slot, v = i.value.trim(); p.valsIn = p.valsIn || {};
+      i.classList.toggle('hot', !!v);
+      if (!v) { delete p.vals[k]; delete p.valsIn[k]; } else { p.valsIn[k] = v; if (!TR.hasKo(v)) p.vals[k] = v; }
       $('#pOut').innerHTML = hi(p.prompt, p.vals); clearTimeout(t); t = setTimeout(() => touch(p), 800);
-    });
+      clearTimeout(ti); ti = setTimeout(async () => {
+        if (v && TR.hasKo(v)) {
+          const h = document.querySelector(`[data-h="${CSS.escape(k)}"]`); if (h) h.textContent = '→ 영어로 바꾸는 중…';
+          try { const en = TR.low(await TR.tr(v, 'ko', 'en')); if (p.valsIn[k] !== v) return; p.vals[k] = en; touch(p); if (live($('#pOut'))) $('#pOut').innerHTML = hi(p.prompt, p.vals); } catch (_) { p.vals[k] = v; }
+        }
+        hint(k); updKo();
+      }, 600);
+    }; });
     $('[data-act=cp]').onclick = () => copy(plain(p.prompt, p.vals));
     const wb = $('[data-act=withimg]'); let step = 0;
     wb.onclick = () => {
@@ -240,7 +266,7 @@
       copy(((p.refs || []).length ? FACE_TXT : REF_TXT) + '\n\n' + plain(p.prompt, p.vals)); step = 0; wb.textContent = '📎 사진과 함께 쓰기'; wb.classList.remove('go');
     };
     $('[data-act=rev]').onclick = () => { copy(REV_TXT); window.open(GEM, 'pw-gemini'); };
-    $('[data-act=rs]').onclick = () => { p.vals = {}; touch(p); detail(id); };
+    $('[data-act=rs]').onclick = () => { p.vals = {}; p.valsIn = {}; touch(p); detail(id); };
     dropZone($('#resZone'), (f) => addResultImage(p, f));
     dropZone($('#refZone'), (f) => shrink(f, 900, (u) => { p.refs = (p.refs || []).concat(u).slice(0, 3); touch(p); toast('참고 사진을 넣었어요'); detail(p.id); }));
     $$('[data-delref]').forEach((b) => b.onclick = () => { p.refs.splice(+b.dataset.delref, 1); touch(p); detail(p.id); });
@@ -267,7 +293,8 @@
       <datalist id="catList">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <datalist id="folList">${folders().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <label>쓰는 모델<select class="inp" name="model">${B.MODELS.map((m) => `<option value="${m.k}" ${m.k === p.model ? 'selected' : ''}>${m.ko}</option>`).join('')}</select></label>
-      <label>프롬프트<textarea class="inp" name="prompt" required placeholder="바꿔 쓸 부분은 [[주제]] 또는 [[의상:beige knit]](기본값 포함)처럼 적으면 입력칸이 생겨요">${esc(p.prompt)}</textarea></label>
+      <label>프롬프트<textarea class="inp" name="prompt" required placeholder="한글로 써도 저장할 때 영어로 바꿔 줘요. 바꿔 쓸 부분은 [[주제]] 또는 [[의상:beige knit]]처럼 적으면 입력칸이 생겨요">${esc(p.prompt)}</textarea></label>
+      <div class="trbox"><b id="edTrT">번역</b><div id="edTr" class="ko">프롬프트를 쓰면 여기에 번역이 나와요.</div><button type="button" class="btn sm" id="edSwap" hidden>번역문으로 바꾸기</button></div>
       <label>설명 (선택)<input class="inp" name="desc" value="${esc(p.desc)}"></label>
       <label>태그 (쉼표로 구분)<input class="inp" name="tags" value="${esc((p.tags || []).join(', '))}" placeholder="미니멀, 베이지"></label>
       <div class="two">
@@ -301,10 +328,22 @@
       } catch (err) { msg.textContent = err.message; }
       $('#aiFill').disabled = false;
     };
-    $('#fEd').onsubmit = (e) => {
+    const ta = $('#fEd [name=prompt]'); let edT = null, edOut = '';
+    const edTr = () => { clearTimeout(edT); edT = setTimeout(async () => {
+      const v = ta.value.trim(), box = $('#edTr'); if (!box) return;
+      if (!v) { box.textContent = '프롬프트를 쓰면 여기에 번역이 나와요.'; $('#edSwap').hidden = true; return; }
+      const ko = TR.hasKo(plain(v)); $('#edTrT').textContent = ko ? '영어로 (저장할 때 이렇게 바뀌어요)' : '한국어 뜻';
+      try { edOut = await TR.trPrompt(v, ko ? 'ko' : 'en', ko ? 'en' : 'ko'); if (document.contains(box)) { box.textContent = plain(edOut); $('#edSwap').hidden = false; } } catch (err) { box.textContent = err.message; }
+    }, 700); };
+    ta.addEventListener('input', edTr); if (ta.value) edTr();
+    $('#edSwap').onclick = () => { if (edOut) { ta.value = edOut; edTr(); } };
+    $('#fEd').onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
+      let pr = fd.get('prompt'), prKo = '';
+      if (TR.hasKo(plain(pr))) { try { prKo = pr; pr = await TR.trPrompt(pr, 'ko', 'en'); } catch (_) { toast('번역을 못 해서 한글 그대로 저장했어요'); pr = prKo; prKo = ''; } }
+      fd.set('prompt', pr);
       const v = { title: fd.get('title').trim(), category: fd.get('category').trim() || CATS[0], folder: fd.get('folder').trim(), model: fd.get('model'), prompt: fd.get('prompt'), desc: fd.get('desc').trim(), tags: String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean) };
-      v.refs = refs;
+      v.refs = refs; if (prKo) v.promptKo = prKo;
       if (isNew) {
         const n = addPrompt(Object.assign(v, { images: resImg ? [resImg] : [] })); closeModal(); toast('저장했어요'); location.hash = '#/p/' + n.id;
       } else {
